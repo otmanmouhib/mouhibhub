@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -40,6 +40,28 @@ export default function RegisterPage() {
 
   async function handleStep2(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSubmitting(true);
+
+    const response = await fetch('/api/auth/register/verify-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code }),
+    });
+
+    setSubmitting(false);
+    const payload = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      toast.error(payload?.message || 'Verification failed.');
+      return;
+    }
+
+    toast.success(payload?.message || 'Code verified! Now set your password.');
+    setStep(3);
+  }
+
+  async function handleStep3(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
 
     if (password !== confirmPassword) {
       toast.error('Passwords do not match.');
@@ -58,7 +80,7 @@ export default function RegisterPage() {
     const payload = await response.json().catch(() => null);
 
     if (!response.ok) {
-      toast.error(payload?.message || 'Verification failed.');
+      toast.error(payload?.message || 'Registration failed.');
       return;
     }
 
@@ -73,16 +95,30 @@ export default function RegisterPage() {
           <div className="mb-8 space-y-3 text-center">
             <p className="text-sm uppercase tracking-[0.35em] text-brand-300">MBHUB CMS</p>
             <h1 className="text-3xl font-semibold text-white">
-              {step === 1 ? 'Create your account' : 'Verify your email'}
+              {step === 1 && 'Create your account'}
+              {step === 2 && 'Verify your email'}
+              {step === 3 && 'Set your password'}
             </h1>
             <p className="text-sm text-slate-400">
-              {step === 1
-                ? 'Enter your email to receive a verification code'
-                : 'Enter the code from your email and choose a password'}
+              {step === 1 && 'Enter your email to receive a verification code'}
+              {step === 2 && 'Enter the code from your email'}
+              {step === 3 && 'Create a secure password for your account'}
             </p>
           </div>
 
-          {/* Step 1: Email Verification */}
+          {/* Progress Indicator */}
+          <div className="mb-8 flex gap-2">
+            {[1, 2, 3].map((s) => (
+              <div
+                key={s}
+                className={`h-1 flex-1 rounded-full ${
+                  s <= step ? 'bg-brand-500' : 'bg-slate-700'
+                }`}
+              />
+            ))}
+          </div>
+
+          {/* Step 1: Email */}
           {step === 1 && (
             <form className="space-y-6" onSubmit={handleStep1}>
               <div>
@@ -109,7 +145,7 @@ export default function RegisterPage() {
             </form>
           )}
 
-          {/* Step 2: Code + Password */}
+          {/* Step 2: Code */}
           {step === 2 && (
             <form className="space-y-6" onSubmit={handleStep2}>
               <div>
@@ -126,10 +162,31 @@ export default function RegisterPage() {
                   className="mt-3 w-full rounded-2xl border border-slate-800 bg-slate-950/90 px-4 py-3 text-center text-2xl font-mono tracking-widest text-slate-100 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20"
                 />
                 <p className="mt-2 text-xs text-slate-500">
-                  Check your email for the 6-character code or click the link.
+                  Check your email for the verification code or click the link provided.
                 </p>
               </div>
 
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-2xl bg-brand-500 px-5 py-3 text-base font-semibold text-white transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? 'Verifying code...' : 'Verify Code'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="w-full rounded-2xl border border-slate-700 px-5 py-3 text-base font-semibold text-slate-300 transition hover:border-slate-600 hover:text-slate-200"
+              >
+                Back
+              </button>
+            </form>
+          )}
+
+          {/* Step 3: Password */}
+          {step === 3 && (
+            <form className="space-y-6" onSubmit={handleStep3}>
               <div>
                 <label htmlFor="password" className="block text-sm font-medium text-slate-200">
                   Password
@@ -247,7 +304,7 @@ export default function RegisterPage() {
 
               <button
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={() => setStep(2)}
                 className="w-full rounded-2xl border border-slate-700 px-5 py-3 text-base font-semibold text-slate-300 transition hover:border-slate-600 hover:text-slate-200"
               >
                 Back

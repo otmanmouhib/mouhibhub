@@ -15,7 +15,8 @@ function badRequest(message: string) {
 
 /**
  * POST /api/auth/register/verify
- * Step 2: User enters code from email and password → create account as pending user
+ * Step 3: User sets password after code is verified
+ * Creates account as pending user
  */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
     return badRequest('Password must be at least 8 characters long.');
   }
 
-  // Verify the code
+  // Verify the code (this will consume/delete the token)
   const tokenHash = await hashToken(code);
   const isValid = await verifyToken(tokenHash, 'registration', null, email);
 
@@ -59,9 +60,6 @@ export async function POST(request: NextRequest) {
     createdAt: now,
     updatedAt: now,
   });
-
-  // Revoke the used token
-  await revokeUserTokens(String(user.insertedId), 'registration');
 
   return new NextResponse(
     JSON.stringify({
