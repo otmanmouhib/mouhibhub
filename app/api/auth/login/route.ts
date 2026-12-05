@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAuthToken, validateAdminCredentials } from '../../../../lib/auth';
+import { createAdminAuthSession, validateAdminCredentials } from '../../../../lib/auth';
 
 const COOKIE_NAME = 'mouhibhub-auth';
 
@@ -27,7 +27,11 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const token = createAuthToken({ email });
+  const token = await createAdminAuthSession({
+    email,
+    userId: validation.userId,
+    sessionVersion: validation.sessionVersion,
+  });
   const response = new NextResponse(JSON.stringify({ ok: true }), {
     status: 200,
     headers: {

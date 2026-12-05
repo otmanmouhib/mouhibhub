@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuthToken } from '../../../../lib/auth';
+import { verifyAdminRequest } from '../../../../lib/auth';
 import { getSiteDb, isSupportedSite } from '../../../../lib/site';
 
 function unauthorized() {
@@ -36,8 +36,8 @@ function generateUniqueSlug(filename: string, index: number) {
 
 export async function POST(request: NextRequest, context: { params: Promise<{ site: string }> }) {
   const { site } = await context.params;
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  if (!token || !verifyAuthToken(token)) {
+  const session = await verifyAdminRequest(request);
+  if (!session) {
     return unauthorized();
   }
 

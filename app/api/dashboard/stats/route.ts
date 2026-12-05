@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuthToken } from '../../../../lib/auth';
+import { verifyAdminRequest } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/mongodb';
 
 export async function GET(request: NextRequest) {
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
+  const session = await verifyAdminRequest(request);
 
-  if (!token || !verifyAuthToken(token)) {
+  if (!session) {
     return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },

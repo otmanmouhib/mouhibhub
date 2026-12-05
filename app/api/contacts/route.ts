@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuthToken } from '../../../lib/auth';
-import { getContactsFromDb, getDb } from '../../../lib/mongodb';
+import { verifyAdminRequest } from '../../../lib/auth';
+import { getContactsFromDb, getDb, isSupportedDatabase } from '../../../lib/mongodb';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -9,10 +9,6 @@ const sources = [
   { db: 'adrobiofarm' },
   { db: 'mouhibhub' },
 ];
-
-function isSupportedDb(dbName: string) {
-  return sources.some((source) => source.db === dbName);
-}
 
 function unauthorizedResponse() {
   return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
@@ -36,14 +32,13 @@ function conflictResponse(message: string) {
 }
 
 async function requireAuth(request: NextRequest) {
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  const payload = token ? verifyAuthToken(token) : null;
+  const session = await verifyAdminRequest(request);
 
-  if (!payload?.email) {
+  if (!session) {
     return null;
   }
 
-  return payload;
+  return session.payload;
 }
 
 export async function GET(request: NextRequest) {
@@ -53,6 +48,10 @@ export async function GET(request: NextRequest) {
   }
 
   const selectedDb = request.nextUrl.searchParams.get('db');
+  if (selectedDb && !isSupportedDatabase(selectedDb)) {
+    return badRequestResponse('Invalid database selected for contacts.');
+  }
+
   const sourceList = selectedDb
     ? sources.filter((source) => source.db === selectedDb)
     : sources;
@@ -74,7 +73,7 @@ export async function POST(request: NextRequest) {
   }
 
   const dbName = request.nextUrl.searchParams.get('db') ?? 'mouhibhub';
-  if (!isSupportedDb(dbName)) {
+  if (!isSupportedDatabase(dbName)) {
     return badRequestResponse('Invalid database selected for contacts.');
   }
 

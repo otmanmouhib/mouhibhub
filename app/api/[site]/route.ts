@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuthToken } from '../../../lib/auth';
+import { verifyAdminRequest } from '../../../lib/auth';
 import { getSiteDb, isSupportedSite } from '../../../lib/site';
 import { collectionMetadata } from '../../../lib/db';
 
@@ -18,8 +18,8 @@ function notFound() {
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ site: string }> }) {
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  if (!token || !verifyAuthToken(token)) {
+  const session = await verifyAdminRequest(request);
+  if (!session) {
     return unauthorized();
   }
 

@@ -1,17 +1,16 @@
 import bcrypt from 'bcryptjs';
 import { ObjectId } from 'mongodb';
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuthToken } from '../../../../lib/auth';
+import { verifyAdminRequest } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/mongodb';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_ROLES = new Set(['admin', 'pending']);
 
 async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  const payload = token ? verifyAuthToken(token) : null;
+  const session = await verifyAdminRequest(request);
 
-  if (!payload?.email) {
+  if (!session) {
     return {
       ok: false as const,
       response: new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
@@ -22,22 +21,11 @@ async function requireAdmin(request: NextRequest) {
   }
 
   const db = await getDb('mouhibhub');
-  const currentUser = await db.collection('users').findOne({ email: payload.email });
-
-  if (!currentUser || currentUser.role !== 'admin') {
-    return {
-      ok: false as const,
-      response: new NextResponse(JSON.stringify({ message: 'Forbidden' }), {
-        status: 403,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    };
-  }
 
   return {
     ok: true as const,
     db,
-    currentUser,
+    currentUser: session.user,
   };
 }
 
@@ -149,11 +137,19 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     updates.passwordHash = await bcrypt.hash(nextPassword, 10);
   }
 
-  await admin.db.collection('users').updateOne({ _id: objectId }, { $set: updates });
+  const credentialsChanged = Boolean(
+    (nextEmail && nextEmail !== String(existing.email ?? '').toLowerCase())
+    || (nextRole && nextRole !== existing.role)
+    || nextPassword,
+  );
+  const updateOperation = credentialsChanged
+    ? { $set: updates, $inc: { sessionVersion: 1 } }
+    : { $set: updates };
+  await admin.db.collection('users').updateOne({ _id: objectId }, updateOperation);
 
   const updated = await admin.db.collection('users').findOne(
     { _id: objectId },
-    { projection: { passwordHash: 0 } },
+    { projection: { passwordHash: 0, sessionVersion: 0 } },
   );
 
   return new NextResponse(JSON.stringify({

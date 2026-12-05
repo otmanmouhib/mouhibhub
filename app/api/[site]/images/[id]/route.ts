@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Filter, GridFSBucket, ObjectId } from 'mongodb';
-import { verifyAuthToken } from '../../../../../lib/auth';
+import { verifyAdminRequest } from '../../../../../lib/auth';
 import { getSiteDb, isSupportedSite } from '../../../../../lib/site';
 
 function unauthorized() {
@@ -58,8 +58,8 @@ function resolveRedirectUrl(request: NextRequest, src: string): string | null {
 
 export async function GET(request: NextRequest, context: { params: Promise<{ site: string; id: string }> }) {
   const { site, id } = await context.params;
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  if (!token || !verifyAuthToken(token)) {
+  const session = await verifyAdminRequest(request);
+  if (!session) {
     return unauthorized();
   }
 
@@ -104,8 +104,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
 
 export async function DELETE(request: NextRequest, context: { params: Promise<{ site: string; id: string }> }) {
   const { site, id } = await context.params;
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  if (!token || !verifyAuthToken(token)) {
+  const session = await verifyAdminRequest(request);
+  if (!session) {
     return unauthorized();
   }
 
@@ -128,8 +128,8 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ site: string; id: string }> }) {
   const { site, id } = await context.params;
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  if (!token || !verifyAuthToken(token)) {
+  const session = await verifyAdminRequest(request);
+  if (!session) {
     return unauthorized();
   }
 

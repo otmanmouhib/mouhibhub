@@ -2,33 +2,56 @@ import { MongoClient } from 'mongodb';
 
 declare global {
   // eslint-disable-next-line no-var
-  var mongoClientPromise: Promise<MongoClient> | undefined;
+  var mongoClientPromises: Map<string, Promise<MongoClient>> | undefined;
 }
 
-if (!process.env.MONGODB_URI) {
-  throw new Error('Please define the MONGODB_URI environment variable inside .env.local');
+export const supportedDatabases = ['mouhibhub', 'atlanticdunes', 'adrobiofarm'] as const;
+export type SupportedDatabase = (typeof supportedDatabases)[number];
+
+const connectionEnvNames: Record<SupportedDatabase, string> = {
+  mouhibhub: 'MOUHIBHUB_MONGODB_URI',
+  atlanticdunes: 'ATLANTICDUNES_MONGODB_URI',
+  adrobiofarm: 'ADROBIOFARM_MONGODB_URI',
+};
+
+const clientPromises =
+  process.env.NODE_ENV === 'development'
+    ? (global.mongoClientPromises ??= new Map<string, Promise<MongoClient>>())
+    : new Map<string, Promise<MongoClient>>();
+
+export function isSupportedDatabase(dbName: string): dbName is SupportedDatabase {
+  return supportedDatabases.includes(dbName as SupportedDatabase);
 }
 
-const uri = process.env.MONGODB_URI;
-const options = {};
-
-let clientPromise: Promise<MongoClient>;
-
-if (process.env.NODE_ENV === 'development') {
-  if (!global.mongoClientPromise) {
-    global.mongoClientPromise = new MongoClient(uri, options).connect();
+function getConnectionConfig(dbName: string) {
+  if (!isSupportedDatabase(dbName)) {
+    throw new Error(`Unsupported database: ${dbName}`);
   }
-  clientPromise = global.mongoClientPromise;
-} else {
-  clientPromise = new MongoClient(uri, options).connect();
+
+  const envName = connectionEnvNames[dbName];
+  const uri = process.env[envName];
+
+  if (!uri) {
+    throw new Error(`Please define the ${envName} environment variable.`);
+  }
+
+  return { envName, uri };
 }
 
-export async function getClient() {
+export async function getClient(dbName = 'mouhibhub') {
+  const { envName, uri } = getConnectionConfig(dbName);
+  let clientPromise = clientPromises.get(envName);
+
+  if (!clientPromise) {
+    clientPromise = new MongoClient(uri, {}).connect();
+    clientPromises.set(envName, clientPromise);
+  }
+
   return clientPromise;
 }
 
 export async function getDb(dbName: string) {
-  const client = await getClient();
+  const client = await getClient(dbName);
   return client.db(dbName);
 }
 
@@ -38,8 +61,7 @@ export async function getUserByEmail(email: string) {
 }
 
 export async function getContactsFromDb(dbName: string) {
-  const client = await getClient();
-  const db = client.db(dbName);
+  const db = await getDb(dbName);
   const contacts = await db.collection('contacts').find().sort({ _id: -1 }).limit(50).toArray();
 
   return contacts.map((record) => ({
@@ -72,8 +94,7 @@ export async function getCollectionCount(dbName: string, collectionName: string)
 }
 
 export async function getReportsFromDb(dbName: string) {
-  const client = await getClient();
-  const db = client.db(dbName);
+  const db = await getDb(dbName);
   const reports = await db.collection('reports').find().sort({ _id: -1 }).limit(10).toArray();
 
   if (reports.length > 0) {

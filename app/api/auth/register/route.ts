@@ -54,6 +54,7 @@ export async function POST(request: NextRequest) {
     email,
     passwordHash,
     role: 'pending',
+    sessionVersion: 1,
     createdAt: now,
     updatedAt: now,
   });

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuthToken } from '../../../../lib/auth';
+import { verifyAdminRequest } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/mongodb';
 
 type AuthSettings = {
@@ -27,22 +27,17 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  const payload = token ? verifyAuthToken(token) : null;
+  const session = await verifyAdminRequest(request);
 
-  if (!payload?.email) {
+  if (!session) {
     return jsonResponse({ message: 'Unauthorized' }, 401);
   }
 
+  const { payload } = session;
   const body = await request.json().catch(() => null);
   const registerEnabled = Boolean(body?.registerEnabled);
 
   const db = await getDb('mouhibhub');
-  const currentUser = await db.collection('users').findOne({ email: payload.email });
-
-  if (!currentUser || currentUser.role !== 'admin') {
-    return jsonResponse({ message: 'Forbidden' }, 403);
-  }
 
   await db.collection<AuthSettings>('settings').updateOne(
     { _id: 'auth' },

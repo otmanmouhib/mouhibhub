@@ -76,10 +76,10 @@ function findRelationFields(summary) {
 
 async function main() {
   const env = loadEnv();
-  const uri = env.MONGODB_URI || process.env.MONGODB_URI;
+  const uri = env.ATLANTICDUNES_MONGODB_URI || process.env.ATLANTICDUNES_MONGODB_URI;
 
   if (!uri) {
-    console.error('Missing MONGODB_URI in .env.local or environment variables.');
+    console.error('ATLANTICDUNES_MONGODB_URI is required.');
     process.exit(1);
   }
 

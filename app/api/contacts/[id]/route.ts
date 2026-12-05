@@ -1,10 +1,9 @@
 import { ObjectId } from 'mongodb';
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuthToken } from '../../../../lib/auth';
-import { getDb } from '../../../../lib/mongodb';
+import { verifyAdminRequest } from '../../../../lib/auth';
+import { getDb, isSupportedDatabase } from '../../../../lib/mongodb';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SUPPORTED_DBS = new Set(['mouhibhub', 'atlanticdunes', 'adrobiofarm']);
 
 function unauthorizedResponse() {
   return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
@@ -28,14 +27,13 @@ function notFoundResponse() {
 }
 
 async function requireAuth(request: NextRequest) {
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  const payload = token ? verifyAuthToken(token) : null;
+  const session = await verifyAdminRequest(request);
 
-  if (!payload?.email) {
+  if (!session) {
     return null;
   }
 
-  return payload;
+  return session.payload;
 }
 
 function parseContactId(id: string) {
@@ -75,7 +73,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   }
 
   const dbName = request.nextUrl.searchParams.get('db') ?? 'mouhibhub';
-  if (!SUPPORTED_DBS.has(dbName)) {
+  if (!isSupportedDatabase(dbName)) {
     return badRequestResponse('Invalid database selected for contacts.');
   }
 
@@ -143,7 +141,7 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   }
 
   const dbName = request.nextUrl.searchParams.get('db') ?? 'mouhibhub';
-  if (!SUPPORTED_DBS.has(dbName)) {
+  if (!isSupportedDatabase(dbName)) {
     return badRequestResponse('Invalid database selected for contacts.');
   }
 

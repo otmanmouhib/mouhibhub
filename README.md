@@ -70,12 +70,21 @@ The platform is intended to:
 
 ## 4. Environment and Configuration
 ### 4.1 Required Environment Variables
-- `MONGODB_URI`
+- `MOUHIBHUB_MONGODB_URI`
+- `ATLANTICDUNES_MONGODB_URI`
+- `ADROBIOFARM_MONGODB_URI`
 - `AUTH_SECRET`
 
-### 4.2 Optional/legacy variables referenced in setup narrative
-- `ADMIN_EMAIL`
-- `ADMIN_PASSWORD`
+Each MongoDB URI connects to exactly one cluster: MouhibHub, Atlantic Dunes, or
+Adro Bio Farm. The app selects the corresponding database name within each cluster.
+Use separate MongoDB users with access limited to the required database on each
+cluster, and keep these connection strings server-side in the deployment secret
+store; never expose them through `NEXT_PUBLIC_*` variables.
+
+### 4.2 Seed-only credentials
+`npm run seed` requires `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in the
+process environment for that invocation. Do not store these credentials in
+`.env.local`, `.env.example`, or tracked source files.
 
 ### 4.3 Startup commands
 - Install: `npm install`
@@ -127,8 +136,12 @@ Dashboard navigation includes:
 
 ## 6.1 Session mechanism
 - JWT stored in HTTP-only cookie: `mouhibhub-auth`
-- Token payload includes user email
+- Token payload includes user email and ID
 - Token expiration configured to 1 hour
+- Protected APIs revalidate the current admin account and session version on every request
+- Email, role, or password changes invalidate existing sessions
+- Logout revokes the individual server-side session; expired session records are TTL-cleaned
+- State-changing authenticated API requests require an exact same-origin `Origin` header
 
 ## 6.2 Access policy
 - `admin`: full dashboard/API access

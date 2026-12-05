@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
-import { createAuthToken, verifyAuthToken } from '../../../../lib/auth';
+import { createAdminAuthSession, verifyAdminRequest } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/mongodb';
 
 const COOKIE_NAME = 'mouhibhub-auth';
@@ -28,21 +28,14 @@ function jsonResponse(payload: unknown, status = 200, cookie?: string) {
 }
 
 async function getCurrentUser(request: NextRequest) {
-  const token = request.cookies.get(COOKIE_NAME)?.value ?? null;
-  const payload = token ? verifyAuthToken(token) : null;
+  const session = await verifyAdminRequest(request);
 
-  if (!payload?.email) {
+  if (!session) {
     return null;
   }
 
   const db = await getDb('mouhibhub');
-  const user = await db.collection('users').findOne({ email: payload.email });
-
-  if (!user) {
-    return null;
-  }
-
-  return { db, tokenEmail: payload.email, user };
+  return { db, tokenEmail: session.payload.email, user: session.user };
 }
 
 export async function GET(request: NextRequest) {
@@ -109,14 +102,24 @@ export async function PATCH(request: NextRequest) {
     updates.passwordHash = await bcrypt.hash(nextPassword, 10);
   }
 
-  await db.collection('users').updateOne({ _id: user._id }, { $set: updates });
+  const sessionChanged = Boolean(nextPassword || (nextEmail && nextEmail !== tokenEmail));
+  const updateOperation = sessionChanged
+    ? { $set: updates, $inc: { sessionVersion: 1 } }
+    : { $set: updates };
+  await db.collection('users').updateOne({ _id: user._id }, updateOperation);
 
   const refreshedUser = await db.collection('users').findOne({ _id: user._id });
   if (!refreshedUser) {
     return jsonResponse({ message: 'Unable to load updated profile.' }, 500);
   }
 
-  const responseCookie = nextEmail && nextEmail !== tokenEmail ? createCookie(createAuthToken({ email: nextEmail })) : undefined;
+  const responseCookie = sessionChanged
+    ? createCookie(await createAdminAuthSession({
+        email: String(refreshedUser.email ?? tokenEmail),
+        userId: String(refreshedUser._id),
+        sessionVersion: typeof refreshedUser.sessionVersion === 'number' ? refreshedUser.sessionVersion : 0,
+      }))
+    : undefined;
 
   return jsonResponse(
     {

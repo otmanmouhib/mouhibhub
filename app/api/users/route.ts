@@ -1,16 +1,15 @@
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '../../../lib/mongodb';
-import { verifyAuthToken } from '../../../lib/auth';
+import { verifyAdminRequest } from '../../../lib/auth';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_ROLES = new Set(['admin', 'pending']);
 
 async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  const payload = token ? verifyAuthToken(token) : null;
+  const session = await verifyAdminRequest(request);
 
-  if (!payload?.email) {
+  if (!session) {
     return { ok: false as const, response: new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
@@ -18,19 +17,11 @@ async function requireAdmin(request: NextRequest) {
   }
 
   const db = await getDb('mouhibhub');
-  const currentUser = await db.collection('users').findOne({ email: payload.email });
-
-  if (!currentUser || currentUser.role !== 'admin') {
-    return { ok: false as const, response: new NextResponse(JSON.stringify({ message: 'Forbidden' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json' },
-    }) };
-  }
 
   return {
     ok: true as const,
     db,
-    currentUser,
+    currentUser: session.user,
   };
 }
 
@@ -44,7 +35,7 @@ export async function GET(request: NextRequest) {
 
   const users = await db
     .collection('users')
-    .find({}, { projection: { passwordHash: 0 } })
+    .find({}, { projection: { passwordHash: 0, sessionVersion: 0 } })
     .sort({ email: 1 })
     .toArray();
 
@@ -101,13 +92,14 @@ export async function POST(request: NextRequest) {
     email,
     passwordHash,
     role,
+    sessionVersion: 1,
     createdAt: now,
     updatedAt: now,
   });
 
   const created = await admin.db.collection('users').findOne(
     { _id: result.insertedId },
-    { projection: { passwordHash: 0 } },
+    { projection: { passwordHash: 0, sessionVersion: 0 } },
   );
 
   return new NextResponse(JSON.stringify({
