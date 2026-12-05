@@ -17,11 +17,11 @@ const SENDER_EMAIL = process.env.RESEND_SENDER_EMAIL || 'onboard@resend.dev';
 
 // Get BASE_URL with optional production validation (called at runtime, not import time)
 export function getBaseUrl(): string {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL;
+  const baseUrl = process.env.BASE_URL;
   
   if (!baseUrl) {
     throw new Error(
-      'NEXT_PUBLIC_BASE_URL environment variable is not set. ' +
+      'BASE_URL environment variable is not set. ' +
       'Email links cannot be generated without a valid base URL.'
     );
   }
@@ -29,7 +29,7 @@ export function getBaseUrl(): string {
   // In production, enforce HTTPS
   if (process.env.NODE_ENV === 'production' && !baseUrl.startsWith('https://')) {
     throw new Error(
-      `NEXT_PUBLIC_BASE_URL must use HTTPS in production. Got: ${baseUrl}`
+      `BASE_URL must use HTTPS in production. Got: ${baseUrl}`
     );
   }
   

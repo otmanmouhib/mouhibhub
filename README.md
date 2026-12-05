@@ -73,7 +73,7 @@ The platform is intended to:
 - `MOUHIBHUB_MONGODB_URI` (required for admin authentication and internal data)
 - `AUTH_SECRET`
 - `RESEND_API_KEY` (Resend email service for password resets and email verification)
-- `NEXT_PUBLIC_BASE_URL` (Base URL for email links; e.g., `https://yourdomain.com` for production)
+- `BASE_URL` (Base URL for email links; e.g., `https://yourdomain.com` for production)
 
 Configure `ATLANTICDUNES_MONGODB_URI` and `ADROBIOFARM_MONGODB_URI` when those
 sites need to be managed. Each URI connects to exactly one cluster: MouhibHub,
