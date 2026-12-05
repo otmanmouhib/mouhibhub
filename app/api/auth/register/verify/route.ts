@@ -21,7 +21,7 @@ function badRequest(message: string) {
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
-  const code = String(body?.code ?? '').trim();
+  const code = String(body?.code ?? '').trim().toUpperCase(); // Normalize to uppercase
   const password = String(body?.password ?? '');
 
   if (!EMAIL_REGEX.test(email)) {

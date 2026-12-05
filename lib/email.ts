@@ -14,13 +14,44 @@ function getResend() {
 }
 
 const SENDER_EMAIL = process.env.RESEND_SENDER_EMAIL || 'onboard@resend.dev';
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+
+// Get BASE_URL with optional production validation (called at runtime, not import time)
+export function getBaseUrl(): string {
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL;
+  
+  if (!baseUrl) {
+    throw new Error(
+      'NEXT_PUBLIC_BASE_URL environment variable is not set. ' +
+      'Email links cannot be generated without a valid base URL.'
+    );
+  }
+  
+  // In production, enforce HTTPS
+  if (process.env.NODE_ENV === 'production' && !baseUrl.startsWith('https://')) {
+    throw new Error(
+      `NEXT_PUBLIC_BASE_URL must use HTTPS in production. Got: ${baseUrl}`
+    );
+  }
+  
+  return baseUrl;
+}
+
 const MOCK_EMAIL = process.env.EMAIL_MOCK_MODE === 'true';
 
 export type EmailTokenType = 'email-verification' | 'password-reset' | 'registration';
 
 export async function hashToken(token: string): Promise<string> {
-  return crypto.createHash('sha256').update(token).digest('hex');
+  // Use bcrypt for token hashing (better than SHA-256 for secrets)
+  const salt = await import('bcryptjs').then(bcrypt => bcrypt.genSalt(10));
+  return await import('bcryptjs').then(bcrypt => bcrypt.hash(token, salt));
+}
+
+export async function verifyHashedToken(token: string, hash: string): Promise<boolean> {
+  try {
+    return await import('bcryptjs').then(bcrypt => bcrypt.compare(token, hash));
+  } catch (error) {
+    return false;
+  }
 }
 
 export function generateToken(): string {
@@ -28,12 +59,12 @@ export function generateToken(): string {
 }
 
 export function generateCode(): string {
-  // Generate 6-character alphanumeric code (easier for users to type)
+  // Generate 12-character alphanumeric code for better security (~63 bits entropy)
   // Using uppercase letters A-Z and digits 0-9
   const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   let code = '';
-  const randomBytes = crypto.randomBytes(6);
-  for (let i = 0; i < 6; i++) {
+  const randomBytes = crypto.randomBytes(12);
+  for (let i = 0; i < 12; i++) {
     code += chars[randomBytes[i] % chars.length];
   }
   return code;
@@ -69,6 +100,7 @@ async function sendRegistrationCodeEmail(email: string, code: string) {
   }
 
   try {
+    const baseUrl = getBaseUrl();
     const result = await getResend().emails.send({
       from: SENDER_EMAIL,
       to: email,
@@ -78,7 +110,7 @@ async function sendRegistrationCodeEmail(email: string, code: string) {
         <p>Please verify your email address to complete registration.</p>
         <p style="font-size: 24px; font-weight: bold; letter-spacing: 2px; margin: 20px 0;">${code}</p>
         <p>Or enter this code on the verification page.</p>
-        <p><a href="${BASE_URL}/register/verify" style="background-color: #4f46e5; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Go to Verification Page</a></p>
+        <p><a href="${baseUrl}/register/verify" style="background-color: #4f46e5; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Go to Verification Page</a></p>
         <p>This code expires in 15 minutes.</p>
         <p>If you did not create this account, ignore this email.</p>
       `,
@@ -97,10 +129,10 @@ async function sendRegistrationCodeEmail(email: string, code: string) {
 }
 
 async function sendPasswordResetLinkEmail(email: string, resetToken: string) {
-  const resetUrl = `${BASE_URL}/reset-password?token=${resetToken}`;
-
   // Mock mode: log to console instead of sending
   if (MOCK_EMAIL) {
+    const baseUrl = getBaseUrl();
+    const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
     console.log(`
 ╔════════════════════════════════════════════════════════╗
 ║           📧 PASSWORD RESET LINK (MOCK MODE)           ║
@@ -118,6 +150,8 @@ async function sendPasswordResetLinkEmail(email: string, resetToken: string) {
   }
 
   try {
+    const baseUrl = getBaseUrl();
+    const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
     const result = await getResend().emails.send({
       from: SENDER_EMAIL,
       to: email,

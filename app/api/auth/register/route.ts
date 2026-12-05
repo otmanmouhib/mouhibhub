@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb, getUserByEmail } from '../../../../lib/mongodb';
 import { generateCode, sendVerificationEmail, hashToken } from '../../../../lib/email';
 import { storeToken } from '../../../../lib/tokens';
+import { checkRateLimit } from '../../../../lib/rate-limit';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const REGISTRATION_RATE_LIMIT = 5; // Max 5 registration attempts
+const REGISTRATION_RATE_WINDOW = 3600; // 1 hour per IP
 
 type AuthSettings = {
   _id: 'auth';
@@ -17,13 +20,42 @@ function badRequest(message: string) {
   });
 }
 
+function getClientIp(request: NextRequest): string {
+  return (
+    request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+    request.headers.get('x-real-ip') ||
+    request.headers.get('cf-connecting-ip') ||
+    'unknown'
+  );
+}
+
 /**
  * POST /api/auth/register/step-1
  * Step 1: User enters email → verify email is legitimate by sending code
  */
 export async function POST(request: NextRequest) {
+  const clientIp = getClientIp(request);
   const body = await request.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
+
+  // Rate limit per IP address
+  const rateLimitKey = `register:${clientIp}`;
+  const rateLimit = await checkRateLimit(rateLimitKey, REGISTRATION_RATE_LIMIT, REGISTRATION_RATE_WINDOW);
+
+  if (!rateLimit.allowed) {
+    return new NextResponse(
+      JSON.stringify({
+        message: `Too many registration attempts. Please try again in ${rateLimit.resetIn} seconds.`,
+      }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': String(rateLimit.resetIn),
+        },
+      },
+    );
+  }
 
   if (!EMAIL_REGEX.test(email)) {
     return badRequest('Please provide a valid email address.');
@@ -44,7 +76,7 @@ export async function POST(request: NextRequest) {
     return badRequest('This email is already registered.');
   }
 
-  // Generate verification code (6-char alphanumeric) and send email
+  // Generate verification code (12-char alphanumeric) and send email
   const verificationCode = generateCode();
   const tokenHash = await hashToken(verificationCode);
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);

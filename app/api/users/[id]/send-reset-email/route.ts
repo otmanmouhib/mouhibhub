@@ -4,12 +4,25 @@ import { verifyAdminRequest } from '../../../../../lib/auth';
 import { getDb } from '../../../../../lib/mongodb';
 import { generateToken, sendPasswordResetEmail, hashToken } from '../../../../../lib/email';
 import { storeToken, revokeUserTokens } from '../../../../../lib/tokens';
+import { checkRateLimit } from '../../../../../lib/rate-limit';
+
+const PASSWORD_RESET_RATE_LIMIT = 5; // Max 5 reset emails per hour
+const PASSWORD_RESET_RATE_WINDOW = 3600; // 1 hour per user
 
 function parseId(id: string) {
   if (!ObjectId.isValid(id)) {
     return null;
   }
   return new ObjectId(id);
+}
+
+function getClientIp(request: NextRequest): string {
+  return (
+    request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+    request.headers.get('x-real-ip') ||
+    request.headers.get('cf-connecting-ip') ||
+    'unknown'
+  );
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -29,6 +42,29 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  // Rate limit per user to prevent abuse
+  const rateLimitKey = `password-reset:${id}`;
+  const rateLimit = await checkRateLimit(
+    rateLimitKey,
+    PASSWORD_RESET_RATE_LIMIT,
+    PASSWORD_RESET_RATE_WINDOW,
+  );
+
+  if (!rateLimit.allowed) {
+    return new NextResponse(
+      JSON.stringify({
+        message: `Too many password reset emails sent. Please try again in ${rateLimit.resetIn} seconds.`,
+      }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': String(rateLimit.resetIn),
+        },
+      },
+    );
   }
 
   const db = await getDb('mouhibhub');
