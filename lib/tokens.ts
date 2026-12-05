@@ -47,7 +47,13 @@ export async function storeToken(
   return result.insertedId;
 }
 
-export async function verifyToken(hash: string, type: TokenType, userId: string | null, email: string) {
+export async function verifyToken(
+  hash: string,
+  type: TokenType,
+  userId: string | null,
+  email: string,
+  consume: boolean = true,
+) {
   const tokens = await getTokensCollection();
 
   const record = await tokens.findOne({
@@ -62,8 +68,10 @@ export async function verifyToken(hash: string, type: TokenType, userId: string 
     return false;
   }
 
-  // Delete after verification
-  await tokens.deleteOne({ _id: record._id });
+  // Delete after verification (unless consume=false)
+  if (consume) {
+    await tokens.deleteOne({ _id: record._id });
+  }
 
   return true;
 }
