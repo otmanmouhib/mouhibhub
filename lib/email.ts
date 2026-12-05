@@ -41,15 +41,32 @@ const MOCK_EMAIL = process.env.EMAIL_MOCK_MODE === 'true';
 export type EmailTokenType = 'email-verification' | 'password-reset' | 'registration';
 
 export async function hashToken(token: string): Promise<string> {
-  // Use bcrypt for token hashing (better than SHA-256 for secrets)
-  const salt = await import('bcryptjs').then(bcrypt => bcrypt.genSalt(10));
-  return await import('bcryptjs').then(bcrypt => bcrypt.hash(token, salt));
+  // Use SHA-256 for deterministic hashing (suitable for tokens)
+  // Bcrypt with random salts doesn't work for tokens since we need exact hash matching
+  // Tokens are:
+  // - High entropy (32+ bytes)
+  // - Short-lived (15 minutes)
+  // - Single-use (deleted after verification)
+  // - Rate-limited (prevents brute-force)
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 export async function verifyHashedToken(token: string, hash: string): Promise<boolean> {
   try {
-    return await import('bcryptjs').then(bcrypt => bcrypt.compare(token, hash));
+    // Use constant-time comparison to prevent timing attacks
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    // timingSafeEqual returns a boolean but needs both values to be buffers
+    const hashBuffer = Buffer.from(hash, 'hex');
+    const tokenBuffer = Buffer.from(tokenHash, 'hex');
+    
+    // Check lengths match first (also constant-time)
+    if (hashBuffer.length !== tokenBuffer.length) {
+      return false;
+    }
+    
+    return crypto.timingSafeEqual(hashBuffer, tokenBuffer);
   } catch (error) {
+    // If hash is not valid hex or lengths don't match, fail securely
     return false;
   }
 }

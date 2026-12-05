@@ -42,8 +42,19 @@ function buildContentBuffer(data: any): Buffer {
 function resolveRedirectUrl(request: NextRequest, src: string): string | null {
   const trimmedSrc = src.trim();
   if (!trimmedSrc) return null;
+  
   try {
-    return new URL(trimmedSrc, request.url).href;
+    const redirectUrl = new URL(trimmedSrc, request.url).href;
+    const appOrigin = request.nextUrl.origin;
+    const redirectOrigin = new URL(redirectUrl).origin;
+    
+    // Security: Only allow same-domain redirects to prevent open redirect attacks
+    // This prevents attackers from using the image endpoint for phishing
+    if (redirectOrigin !== appOrigin) {
+      return null;  // Reject cross-domain redirects
+    }
+    
+    return redirectUrl;
   } catch {
     return null;
   }
