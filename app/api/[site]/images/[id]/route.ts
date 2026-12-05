@@ -175,9 +175,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
   }
 
   const result = await db.collection('images').findOneAndUpdate(filter, { $set: update }, { returnDocument: 'after' });
-  if (!result.value) {
+  if (!result || !result.value) {
     return new NextResponse(JSON.stringify({ message: 'Image not found.' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
   }
 
-  return NextResponse.json({ ok: true, item: { _id: String(result.value._id), filename: result.value.filename, label: result.value.label, contentType: result.value.contentType } });
+  const updatedImage = result.value;
+  return NextResponse.json({ ok: true, item: { _id: String(updatedImage._id), filename: updatedImage.filename, label: updatedImage.label, contentType: updatedImage.contentType } });
 }
