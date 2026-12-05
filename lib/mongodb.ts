@@ -52,7 +52,19 @@ export async function getClient(dbName = 'mouhibhub') {
   let clientPromise = clientPromises.get(envName);
 
   if (!clientPromise) {
-    clientPromise = new MongoClient(uri, {}).connect();
+    const mongoOptions = {
+      retryWrites: false,
+      maxPoolSize: 10,
+      minPoolSize: 2,
+      maxIdleTimeMS: 60000,
+      serverSelectionTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      connectTimeoutMS: 10000,
+      tls: true,
+      tlsInsecure: true,
+    };
+
+    clientPromise = new MongoClient(uri, mongoOptions).connect();
     clientPromises.set(envName, clientPromise);
   }
 
