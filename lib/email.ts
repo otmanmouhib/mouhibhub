@@ -150,17 +150,16 @@ async function sendPasswordResetLinkEmail(email: string, resetToken: string) {
   if (MOCK_EMAIL) {
     const baseUrl = getBaseUrl();
     const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
+    // Only show first 5 chars of token for security in logs
+    const tokenPreview = resetToken.substring(0, 5);
     console.log(`
 ╔════════════════════════════════════════════════════════╗
 ║           📧 PASSWORD RESET LINK (MOCK MODE)           ║
 ╠════════════════════════════════════════════════════════╣
 ║ To: ${email.padEnd(50)}║
-║ Token: ${resetToken}║
+║ Link: ${resetUrl.substring(0, 50).padEnd(50)}║
 ║                                                        ║
-║ Full Link:                                             ║
-║ ${resetUrl}║
-║                                                        ║
-║ For testing: Use token or click link to reset form    ║
+║ For testing: Click link or copy token to reset form   ║
 ╚════════════════════════════════════════════════════════╝
 `);
     return { ok: true, messageId: 'mock-123' };

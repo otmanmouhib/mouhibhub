@@ -73,7 +73,18 @@ export async function POST(request: NextRequest) {
 
   const existingUser = await getUserByEmail(email);
   if (existingUser) {
-    return badRequest('This email is already registered.');
+    // Don't reveal if email is already registered (prevents account enumeration)
+    // Return success message to avoid revealing valid emails to attackers
+    return new NextResponse(
+      JSON.stringify({
+        ok: true,
+        message: 'If this email is not already registered, you will receive a verification code. Please check your inbox.',
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   }
 
   // Generate verification code (12-char alphanumeric) and send email
