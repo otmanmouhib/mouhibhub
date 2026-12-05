@@ -28,7 +28,15 @@ export function generateToken(): string {
 }
 
 export function generateCode(): string {
-  return crypto.randomBytes(3).toString('hex').toUpperCase();
+  // Generate 6-character alphanumeric code (easier for users to type)
+  // Using uppercase letters A-Z and digits 0-9
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let code = '';
+  const randomBytes = crypto.randomBytes(6);
+  for (let i = 0; i < 6; i++) {
+    code += chars[randomBytes[i] % chars.length];
+  }
+  return code;
 }
 
 export async function sendVerificationEmail(

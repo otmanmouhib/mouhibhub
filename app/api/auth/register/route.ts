@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, getUserByEmail } from '../../../../lib/mongodb';
-import { generateToken, sendVerificationEmail, hashToken } from '../../../../lib/email';
+import { generateCode, sendVerificationEmail, hashToken } from '../../../../lib/email';
 import { storeToken } from '../../../../lib/tokens';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,15 +44,15 @@ export async function POST(request: NextRequest) {
     return badRequest('This email is already registered.');
   }
 
-  // Generate verification code and send email
-  const verificationToken = generateToken();
-  const tokenHash = await hashToken(verificationToken);
+  // Generate verification code (6-char alphanumeric) and send email
+  const verificationCode = generateCode();
+  const tokenHash = await hashToken(verificationCode);
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
   // Store token with 'registration' type (not yet a user)
   await storeToken(tokenHash, 'registration', null, email, expiresAt);
 
-  const emailResult = await sendVerificationEmail(email, verificationToken, 'registration');
+  const emailResult = await sendVerificationEmail(email, verificationCode, 'registration');
   if (!emailResult.ok) {
     console.error('Failed to send verification email:', emailResult.error);
     return new NextResponse(
