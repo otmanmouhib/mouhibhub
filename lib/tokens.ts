@@ -1,5 +1,6 @@
 import { getDb } from './mongodb';
-import { hashToken } from './email';
+import { hashToken, verifyHashedToken } from './email';
+import crypto from 'crypto';
 
 export type TokenType = 'email-verification' | 'password-reset' | 'registration';
 
@@ -56,21 +57,47 @@ export async function verifyToken(
 ) {
   const tokens = await getTokensCollection();
 
-  const record = await tokens.findOne({
-    hash,
+  // Build query without hash to retrieve candidates
+  // Using constant-time comparison protects against timing attacks
+  const query: Record<string, unknown> = {
     type,
-    userId,
     email,
     expiresAt: { $gt: new Date() },
-  });
+  };
 
-  if (!record) {
+  // Only add userId filter if it's provided (some tokens have userId: null)
+  if (userId !== null) {
+    query.userId = userId;
+  } else {
+    query.userId = null;
+  }
+
+  const potentialRecords = await tokens.find(query).toArray();
+
+  if (potentialRecords.length === 0) {
+    // Perform a constant-time operation to maintain consistent timing
+    // This prevents timing attacks where an attacker learns about record existence
+    await verifyHashedToken(hash, 'invalid-placeholder-hash-to-waste-time');
+    return false;
+  }
+
+  // Use constant-time comparison to verify hash against stored hashes
+  let validRecord = null;
+  for (const record of potentialRecords) {
+    const isValid = await verifyHashedToken(hash, record.hash);
+    if (isValid) {
+      validRecord = record;
+      break;
+    }
+  }
+
+  if (!validRecord) {
     return false;
   }
 
   // Delete after verification (unless consume=false)
   if (consume) {
-    await tokens.deleteOne({ _id: record._id });
+    await tokens.deleteOne({ _id: validRecord._id });
   }
 
   return true;
