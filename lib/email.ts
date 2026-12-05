@@ -13,8 +13,9 @@ function getResend() {
   return resend;
 }
 
-const SENDER_EMAIL = process.env.RESEND_SENDER_EMAIL || 'noreply@mouhibhub.app';
+const SENDER_EMAIL = process.env.RESEND_SENDER_EMAIL || 'onboard@resend.dev';
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+const MOCK_EMAIL = process.env.EMAIL_MOCK_MODE === 'true';
 
 export type EmailTokenType = 'email-verification' | 'password-reset' | 'registration';
 
@@ -44,6 +45,21 @@ export async function sendVerificationEmail(
 }
 
 async function sendRegistrationCodeEmail(email: string, code: string) {
+  // Mock mode: log to console instead of sending
+  if (MOCK_EMAIL) {
+    console.log(`
+╔════════════════════════════════════════════════════════╗
+║          📧 EMAIL VERIFICATION CODE (MOCK MODE)        ║
+╠════════════════════════════════════════════════════════╣
+║ To: ${email.padEnd(50)}║
+║ Code: ${code.padEnd(44)}║
+║                                                        ║
+║ For testing: Use this code in the registration form   ║
+╚════════════════════════════════════════════════════════╝
+`);
+    return { ok: true, messageId: 'mock-123' };
+  }
+
   try {
     const result = await getResend().emails.send({
       from: SENDER_EMAIL,
@@ -74,6 +90,21 @@ async function sendRegistrationCodeEmail(email: string, code: string) {
 
 async function sendPasswordResetLinkEmail(email: string, resetToken: string) {
   const resetUrl = `${BASE_URL}/reset-password?token=${resetToken}`;
+
+  // Mock mode: log to console instead of sending
+  if (MOCK_EMAIL) {
+    console.log(`
+╔════════════════════════════════════════════════════════╗
+║           📧 PASSWORD RESET LINK (MOCK MODE)           ║
+╠════════════════════════════════════════════════════════╣
+║ To: ${email.padEnd(50)}║
+║ Link: ${resetUrl.substring(0, 48)}║
+║                                                        ║
+║ For testing: Click link or copy token to reset form   ║
+╚════════════════════════════════════════════════════════╝
+`);
+    return { ok: true, messageId: 'mock-123' };
+  }
 
   try {
     const result = await getResend().emails.send({
