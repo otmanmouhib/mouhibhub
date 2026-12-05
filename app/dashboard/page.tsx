@@ -5,17 +5,20 @@ import { useRouter } from 'next/navigation';
 import { fetchWithAuthRedirect } from 'lib/fetch-client';
 
 type DashboardStats = {
+  role: string;
   websitesMonitored: number;
   databases: number;
   contacts: number;
-  users: number;
+  users?: number;
   health: string;
+  unconfiguredDatabases: Array<{ db: string; envName: string }>;
 };
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
 
   const router = useRouter();
+  const isDegraded = stats?.health === 'Degraded';
 
   useEffect(() => {
     async function fetchStats() {
@@ -38,11 +41,19 @@ export default function DashboardPage() {
               Dashboard
             </div>
             <h1 className="text-3xl font-semibold text-brand-900">System Overview</h1>
-            <p className="mt-2 text-sm text-brand-700">Monitor all websites and system health in real-time</p>
+            <p className="mt-2 text-sm text-brand-700">
+              {stats?.role === 'admin'
+                ? 'Monitor all websites and system health in real-time'
+                : 'Monitor the websites assigned to your account'}
+            </p>
           </div>
-          <div className="flex items-center gap-2 rounded-lg border border-brand-200 bg-white px-4 py-2 shadow-sm">
-            <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span className="text-sm font-medium text-brand-900">Live</span>
+          <div className={`flex items-center gap-2 rounded-lg border px-4 py-2 shadow-sm ${
+            isDegraded ? 'border-amber-200 bg-amber-50' : 'border-brand-200 bg-white'
+          }`}>
+            <div className={`h-2 w-2 rounded-full animate-pulse ${isDegraded ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
+            <span className="text-sm font-medium text-brand-900">
+              {stats ? (isDegraded ? 'Configuration needed' : 'Live') : 'Checking'}
+            </span>
           </div>
         </div>
       </div>
@@ -79,11 +90,29 @@ export default function DashboardPage() {
           <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-brand-500/5"></div>
           <div className="relative">
             <p className="text-xs font-medium uppercase tracking-wider text-brand-700">System</p>
-            <p className="mt-3 text-2xl font-semibold text-emerald-600">{stats?.health ?? '—'}</p>
-            <p className="mt-2 text-xs text-brand-600">All systems operational</p>
+            <p className={`mt-3 text-2xl font-semibold ${isDegraded ? 'text-amber-600' : 'text-emerald-600'}`}>
+              {stats?.health ?? '—'}
+            </p>
+            <p className="mt-2 text-xs text-brand-600">
+              {isDegraded ? 'Some website databases need configuration' : 'All configured systems operational'}
+            </p>
           </div>
         </div>
       </div>
+
+      {stats?.unconfiguredDatabases.length ? (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900 shadow-sm">
+          <h2 className="font-semibold">Some website databases are not configured</h2>
+          <p className="mt-1 text-sm">
+            Content management remains available for configured websites. Set the listed server environment variables and restart the app to enable the other sites.
+          </p>
+          <ul className="mt-3 list-inside list-disc text-sm">
+            {stats.unconfiguredDatabases.map(({ db, envName }) => (
+              <li key={db}>{db}: <code>{envName}</code></li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-brand-200 bg-white p-6 shadow-sm">
@@ -103,18 +132,22 @@ export default function DashboardPage() {
               </svg>
               <span>Manage Websites</span>
             </a>
-            <a href="/dashboard/contacts" className="flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-800 transition-all duration-150 hover:border-brand-300 hover:bg-brand-100 hover:text-brand-900">
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-              <span>View All Contacts</span>
-            </a>
-            <a href="/dashboard/users" className="flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-800 transition-all duration-150 hover:border-brand-300 hover:bg-brand-100 hover:text-brand-900">
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-              </svg>
-              <span>Manage Users</span>
-            </a>
+            {stats?.role === 'admin' ? (
+              <>
+                <a href="/dashboard/contacts" className="flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-800 transition-all duration-150 hover:border-brand-300 hover:bg-brand-100 hover:text-brand-900">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                  <span>View All Contacts</span>
+                </a>
+                <a href="/dashboard/users" className="flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-800 transition-all duration-150 hover:border-brand-300 hover:bg-brand-100 hover:text-brand-900">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                  </svg>
+                  <span>Manage Users</span>
+                </a>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -131,10 +164,12 @@ export default function DashboardPage() {
           <div className="mt-4 space-y-3">
             <div className="flex items-center justify-between rounded-lg border border-brand-200 bg-brand-50 px-4 py-3">
               <div className="flex items-center gap-3">
-                <div className="h-2 w-2 rounded-full bg-emerald-500"></div>
+                <div className={`h-2 w-2 rounded-full ${isDegraded ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
                 <span className="text-sm font-medium text-brand-800">Database Connections</span>
               </div>
-              <span className="text-xs font-semibold text-emerald-600">Active</span>
+              <span className={`text-xs font-semibold ${isDegraded ? 'text-amber-600' : 'text-emerald-600'}`}>
+                {stats ? `${stats.databases} / 2 configured` : 'Checking'}
+              </span>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-brand-200 bg-brand-50 px-4 py-3">
               <div className="flex items-center gap-3">
@@ -145,10 +180,12 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center justify-between rounded-lg border border-brand-200 bg-brand-50 px-4 py-3">
               <div className="flex items-center gap-3">
-                <div className="h-2 w-2 rounded-full bg-emerald-500"></div>
+                <div className={`h-2 w-2 rounded-full ${isDegraded ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
                 <span className="text-sm font-medium text-brand-800">Website Monitoring</span>
               </div>
-              <span className="text-xs font-semibold text-emerald-600">Online</span>
+              <span className={`text-xs font-semibold ${isDegraded ? 'text-amber-600' : 'text-emerald-600'}`}>
+                {stats?.health ?? 'Checking'}
+              </span>
             </div>
           </div>
         </div>

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../lib/auth';
+import { userCanAccessSite, verifyUserRequest } from '../../../lib/auth';
 import { getDb, isSupportedDatabase } from '../../../lib/mongodb';
+import { databaseUnavailableResponse } from '../../../lib/database-response';
 
 export async function GET(request: NextRequest) {
-  const session = await verifyAdminRequest(request);
+  const session = await verifyUserRequest(request);
 
   if (!session) {
     return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
@@ -26,6 +27,16 @@ export async function GET(request: NextRequest) {
       headers: { 'Content-Type': 'application/json' },
     });
   }
+
+  if (!userCanAccessSite(session.user, dbName)) {
+    return new NextResponse(JSON.stringify({ message: 'You do not have access to this database.' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const unavailableResponse = databaseUnavailableResponse(dbName);
+  if (unavailableResponse) return unavailableResponse;
 
   const db = await getDb(dbName);
   const reports = await db.collection('reports').find().sort({ _id: -1 }).limit(10).toArray();

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSiteDb, isSupportedSite } from '../../../../../lib/site';
+import { verifyDatabaseRequest } from '../../../../../lib/auth';
+import { getSiteDb, isSupportedSite, siteDatabaseUnavailableResponse } from '../../../../../lib/site';
 
 async function getParams(context: { params: Promise<{ type: string; site: string }> }) {
   return await context.params;
@@ -17,6 +18,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ typ
   if (!isSupportedSite(site)) {
     return notFound();
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const db = await getSiteDb(site);
 

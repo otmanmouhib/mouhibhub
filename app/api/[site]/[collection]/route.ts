@@ -1,14 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../../lib/auth';
-import { getSiteDb, isSupportedSite } from '../../../../lib/site';
+import { verifyDatabaseRequest } from '../../../../lib/auth';
+import { getSiteDb, isSupportedSite, siteDatabaseUnavailableResponse } from '../../../../lib/site';
 import { isAtlanticDunesCollection, collectionMetadata, resolveDocumentId } from '../../../../lib/db';
-
-function unauthorized() {
-  return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
-    status: 401,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
 
 function notFound() {
   return new NextResponse(JSON.stringify({ message: 'Collection not found' }), {
@@ -34,14 +27,15 @@ async function resolveCollectionName(db: any, collection: string) {
 
 export async function GET(request: NextRequest, context: { params: Promise<{ site: string; collection: string }> }) {
   const { site, collection } = await context.params;
-  const session = await verifyAdminRequest(request);
-  if (!session) {
-    return unauthorized();
-  }
-
   if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
     return notFound();
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const db = await getSiteDb(site);
   const collectionName = await resolveCollectionName(db, collection);
@@ -100,14 +94,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
 
 export async function POST(request: NextRequest, context: { params: Promise<{ site: string; collection: string }> }) {
   const { site, collection } = await context.params;
-  const session = await verifyAdminRequest(request);
-  if (!session) {
-    return unauthorized();
-  }
-
   if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
     return notFound();
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object') {
@@ -147,14 +142,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ si
 
 export async function DELETE(request: NextRequest, context: { params: Promise<{ site: string; collection: string }> }) {
   const { site, collection } = await context.params;
-  const session = await verifyAdminRequest(request);
-  if (!session) {
-    return unauthorized();
-  }
-
   if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
     return notFound();
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const db = await getSiteDb(site);
   const collectionName = await resolveCollectionName(db, collection);

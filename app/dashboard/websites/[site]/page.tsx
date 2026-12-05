@@ -38,10 +38,10 @@ export default function SiteOverviewPage() {
       try {
         const response = await fetchWithAuthRedirect(router, `/api/dashboard/websites/${siteName}`);
         if (response.status === 401) return;
-        if (!response.ok) {
-          throw new Error('Unable to load website details');
-        }
         const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.message ?? 'Unable to load website details');
+        }
         setSite(data.site);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'An unknown error occurred');

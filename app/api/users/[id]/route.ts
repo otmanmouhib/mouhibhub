@@ -3,9 +3,10 @@ import { ObjectId } from 'mongodb';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/mongodb';
+import { getSiteAccess, parseSiteAccess } from '../../../../lib/site';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const VALID_ROLES = new Set(['admin', 'pending']);
+const VALID_ROLES = new Set(['admin', 'active', 'pending']);
 
 async function requireAdmin(request: NextRequest) {
   const session = await verifyAdminRequest(request);
@@ -57,8 +58,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const nextEmail = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const nextPassword = typeof body?.password === 'string' ? body.password : '';
   const nextRole = typeof body?.role === 'string' ? body.role.trim().toLowerCase() : '';
+  const hasWebsiteField = body && Object.prototype.hasOwnProperty.call(body, 'websites');
+  const requestedWebsites = hasWebsiteField ? parseSiteAccess(body.websites) : null;
 
-  if (!nextEmail && !nextPassword && !nextRole) {
+  if (!nextEmail && !nextPassword && !nextRole && !hasWebsiteField) {
     return new NextResponse(JSON.stringify({ message: 'Provide at least one field to update.' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
@@ -88,7 +91,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   }
 
   if (nextRole && !VALID_ROLES.has(nextRole)) {
-    return new NextResponse(JSON.stringify({ message: 'Invalid role. Allowed roles: admin, pending.' }), {
+    return new NextResponse(JSON.stringify({ message: 'Invalid role. Allowed roles: pending, active, admin.' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (hasWebsiteField && requestedWebsites === null) {
+    return new NextResponse(JSON.stringify({ message: 'Website access contains an unsupported website.' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -103,6 +113,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       });
     }
   }
+
+  const targetRole = nextRole || String(existing.role ?? 'pending');
 
   if (nextRole && existing.role === 'admin' && nextRole !== 'admin') {
     const adminCount = await admin.db.collection('users').countDocuments({ role: 'admin' });
@@ -125,12 +137,16 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     updatedAt: new Date().toISOString(),
   };
 
+  const existingWebsites = getSiteAccess(existing.websites);
+  const nextWebsites = hasWebsiteField ? requestedWebsites ?? [] : existingWebsites;
+
   if (nextEmail) {
     updates.email = nextEmail;
   }
 
-  if (nextRole) {
-    updates.role = nextRole;
+  updates.role = targetRole;
+  if (hasWebsiteField) {
+    updates.websites = nextWebsites;
   }
 
   if (nextPassword) {
@@ -139,7 +155,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
   const credentialsChanged = Boolean(
     (nextEmail && nextEmail !== String(existing.email ?? '').toLowerCase())
-    || (nextRole && nextRole !== existing.role)
+    || targetRole !== existing.role
+    || JSON.stringify([...existingWebsites].sort()) !== JSON.stringify([...nextWebsites].sort())
     || nextPassword,
   );
   const updateOperation = credentialsChanged

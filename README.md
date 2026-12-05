@@ -18,7 +18,7 @@
 MouhibHub CMS is a multi-website administration platform built with Next.js, MongoDB, and role-based access control. The platform centralizes content and operational workflows for multiple websites, while also exposing a dedicated internal management layer for MouhibHub operations.
 
 At this stage (v0.1.0-alpha), the platform includes:
-- Secure authentication and admin-only dashboard access
+- Secure authentication with admin and website-scoped user access
 - Multi-site content management for `atlanticdunes` and `adrobiofarm`
 - Internal user, contact, and settings management in `mouhibhub`
 - Dynamic CRUD APIs for website collections and media
@@ -70,21 +70,59 @@ The platform is intended to:
 
 ## 4. Environment and Configuration
 ### 4.1 Required Environment Variables
-- `MOUHIBHUB_MONGODB_URI`
-- `ATLANTICDUNES_MONGODB_URI`
-- `ADROBIOFARM_MONGODB_URI`
+- `MOUHIBHUB_MONGODB_URI` (required for admin authentication and internal data)
 - `AUTH_SECRET`
+- `RESEND_API_KEY` (Resend email service for password resets and email verification)
+- `NEXT_PUBLIC_BASE_URL` (Base URL for email links; e.g., `https://yourdomain.com` for production)
 
-Each MongoDB URI connects to exactly one cluster: MouhibHub, Atlantic Dunes, or
-Adro Bio Farm. The app selects the corresponding database name within each cluster.
-Use separate MongoDB users with access limited to the required database on each
-cluster, and keep these connection strings server-side in the deployment secret
-store; never expose them through `NEXT_PUBLIC_*` variables.
+Configure `ATLANTICDUNES_MONGODB_URI` and `ADROBIOFARM_MONGODB_URI` when those
+sites need to be managed. Each URI connects to exactly one cluster: MouhibHub,
+Atlantic Dunes, or Adro Bio Farm. A missing site URI marks only that site as
+unconfigured; other configured sites remain available, and the dashboard shows
+which variable is needed. The site-specific content APIs return `503 Service
+Unavailable` for an unconfigured site. Use separate MongoDB users with access
+limited to the required database on each cluster, and keep connection strings
+server-side; never expose them through `NEXT_PUBLIC_*` variables.
 
 ### 4.2 Seed-only credentials
 `npm run seed` requires `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in the
 process environment for that invocation. Do not store these credentials in
 `.env.local`, `.env.example`, or tracked source files.
+
+The seed command uses only `MOUHIBHUB_MONGODB_URI` and creates or updates the
+admin in `mouhibhub.users`. It does not connect to Atlantic Dunes or Adro Bio
+Farm and does not add sample contacts. If the email already exists, its password
+and role are updated, and existing sessions are invalidated. The password is
+not printed; keep the value you enter in a password manager.
+
+Before seeding, set `MOUHIBHUB_MONGODB_URI` in your local, ignored `.env.local`
+to the connection string for the MouhibHub cluster. Do not put the admin email
+or password in `.env.local`.
+
+In a Fish terminal, run each prompt command separately. Enter the requested
+value when prompted and press Enter. The password input is hidden:
+
+```fish
+read -P 'Admin email: ' INITIAL_ADMIN_EMAIL
+```
+
+```fish
+read -s -P 'Admin password: ' INITIAL_ADMIN_PASSWORD
+```
+
+After both prompts return to the shell, export the values, run the seed, then
+clear the variables from the shell:
+
+```fish
+set -gx INITIAL_ADMIN_EMAIL "$INITIAL_ADMIN_EMAIL"
+set -gx INITIAL_ADMIN_PASSWORD "$INITIAL_ADMIN_PASSWORD"
+npm run seed
+set seed_status $status
+set -e INITIAL_ADMIN_EMAIL INITIAL_ADMIN_PASSWORD
+if test $seed_status -ne 0
+    echo "Seed failed with exit status $seed_status"
+fi
+```
 
 ### 4.3 Startup commands
 - Install: `npm install`
@@ -126,7 +164,7 @@ Major pages include:
 
 ## 5.4 Navigation and Orientation
 Dashboard navigation includes:
-- Global sections (Overview, Contacts, Users, Settings)
+- Admins see global sections (Overview, Contacts, Users, Settings); active users see Overview and their granted websites
 - Expandable website tree with page-level shortcuts
 - Breadcrumb/orientation support in website scope layouts
 
@@ -138,18 +176,25 @@ Dashboard navigation includes:
 - JWT stored in HTTP-only cookie: `mouhibhub-auth`
 - Token payload includes user email and ID
 - Token expiration configured to 1 hour
-- Protected APIs revalidate the current admin account and session version on every request
+- Protected APIs revalidate the current account and session version on every request
 - Email, role, or password changes invalidate existing sessions
 - Logout revokes the individual server-side session; expired session records are TTL-cleaned
 - State-changing authenticated API requests require an exact same-origin `Origin` header
 
 ## 6.2 Access policy
-- `admin`: full dashboard/API access
-- `pending`: blocked from admin login
-- Non-admin roles are forbidden from admin-only endpoints
+- `admin`: user management, platform settings, and access to every website
+- `active`: access only to the websites listed in the user's `websites` field
+- `pending`: blocked from dashboard login; any saved website grants remain inactive
+- User management and platform settings remain admin-only; site APIs enforce each user's website grants
 
 ## 6.3 Registration and approval
-- Registration endpoint creates accounts with role `pending`
+- Registration endpoint creates accounts with role `active` and sends an email verification link
+- User clicks link to verify email; account becomes fully active after verification
+- Admins can then optionally assign website access or manage roles
+- Admins can send password reset emails; users click link to set a new password
+- Active accounts may have no website grants; without a grant, they can access the dashboard but no website data
+- Changing a role does not modify website databases or saved grants
+- Changing a role or website grant revokes existing sessions; saved grants can be reactivated by changing the role back to `active`
 - Registration button visibility is controlled by `settings` document (`_id: 'auth'`)
 - Only admin can toggle registration visibility
 
@@ -174,7 +219,8 @@ The platform uses three logical databases:
 - `_id`
 - `email`
 - `passwordHash`
-- `role` (`admin` or `pending` currently enforced)
+- `role` (`admin`, `active`, or `pending`)
+- `websites` (supported website slugs assigned to the user; effective only while their role is `active`)
 - `createdAt`
 - `updatedAt`
 
@@ -292,10 +338,11 @@ Image workflows are implemented through image APIs and GridFS-style collections.
 ## 10.1 Authentication controls
 - HTTP-only auth cookie
 - Token verification on protected API routes
-- Login limited to admin role
+- Login allowed for admins and approved active users
 
 ## 10.2 Authorization controls
-- Admin checks implemented for user management endpoints
+- Admin checks implemented for user management and platform settings endpoints
+- Website grants are enforced by the server on site-specific dashboard APIs
 - Registration control endpoint restricted to admins
 - Last-admin safety checks in delete/demotion flows
 

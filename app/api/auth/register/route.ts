@@ -1,6 +1,7 @@
-import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, getUserByEmail } from '../../../../lib/mongodb';
+import { generateToken, sendVerificationEmail, hashToken } from '../../../../lib/email';
+import { storeToken } from '../../../../lib/tokens';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -16,17 +17,16 @@ function badRequest(message: string) {
   });
 }
 
+/**
+ * POST /api/auth/register/step-1
+ * Step 1: User enters email → verify email is legitimate by sending code
+ */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
-  const password = String(body?.password ?? '');
 
   if (!EMAIL_REGEX.test(email)) {
     return badRequest('Please provide a valid email address.');
-  }
-
-  if (password.length < 8) {
-    return badRequest('Password must be at least 8 characters long.');
   }
 
   const db = await getDb('mouhibhub');
@@ -41,26 +41,37 @@ export async function POST(request: NextRequest) {
 
   const existingUser = await getUserByEmail(email);
   if (existingUser) {
-    return new NextResponse(JSON.stringify({ message: 'This email is already registered.' }), {
-      status: 409,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return badRequest('This email is already registered.');
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
-  const now = new Date().toISOString();
+  // Generate verification code and send email
+  const verificationToken = generateToken();
+  const tokenHash = await hashToken(verificationToken);
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
-  await db.collection('users').insertOne({
-    email,
-    passwordHash,
-    role: 'pending',
-    sessionVersion: 1,
-    createdAt: now,
-    updatedAt: now,
-  });
+  // Store token with 'registration' type (not yet a user)
+  await storeToken(tokenHash, 'registration', null, email, expiresAt);
 
-  return new NextResponse(JSON.stringify({ ok: true, message: 'Registration submitted. Your account is pending approval.' }), {
-    status: 201,
-    headers: { 'Content-Type': 'application/json' },
-  });
+  const emailResult = await sendVerificationEmail(email, verificationToken, 'registration');
+  if (!emailResult.ok) {
+    console.error('Failed to send verification email:', emailResult.error);
+    return new NextResponse(
+      JSON.stringify({ message: 'Failed to send verification email. Please try again.' }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
+  }
+
+  return new NextResponse(
+    JSON.stringify({
+      ok: true,
+      message: 'Verification code sent to your email. Please check your inbox.',
+    }),
+    {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    },
+  );
 }

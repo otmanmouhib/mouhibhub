@@ -1,8 +1,12 @@
 import { NextRequest } from 'next/server';
 import { getAtlanticDunesDb } from '../../../../lib/db';
 import { ObjectId } from 'mongodb';
+import { databaseUnavailableResponse } from '../../../../lib/database-response';
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const unavailableResponse = databaseUnavailableResponse('atlanticdunes');
+  if (unavailableResponse) return unavailableResponse;
+
   const { id } = await context.params;
   const db = await getAtlanticDunesDb();
 

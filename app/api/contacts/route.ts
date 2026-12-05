@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../lib/auth';
-import { getContactsFromDb, getDb, isSupportedDatabase } from '../../../lib/mongodb';
+import { userCanAccessSite, verifyDatabaseRequest, verifyUserRequest } from '../../../lib/auth';
+import {
+  getContactsFromDb,
+  getDatabaseEnvName,
+  getDb,
+  isDatabaseConfigured,
+  isSupportedDatabase,
+} from '../../../lib/mongodb';
+import { databaseUnavailableResponse } from '../../../lib/database-response';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,19 +38,9 @@ function conflictResponse(message: string) {
   });
 }
 
-async function requireAuth(request: NextRequest) {
-  const session = await verifyAdminRequest(request);
-
-  if (!session) {
-    return null;
-  }
-
-  return session.payload;
-}
-
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request);
-  if (!auth) {
+  const session = await verifyUserRequest(request);
+  if (!session) {
     return unauthorizedResponse();
   }
 
@@ -52,30 +49,52 @@ export async function GET(request: NextRequest) {
     return badRequestResponse('Invalid database selected for contacts.');
   }
 
+  if (selectedDb && !userCanAccessSite(session.user, selectedDb)) {
+    return new NextResponse(JSON.stringify({ message: 'You do not have access to this database.' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   const sourceList = selectedDb
     ? sources.filter((source) => source.db === selectedDb)
-    : sources;
+    : sources.filter((source) => userCanAccessSite(session.user, source.db));
+  const unavailableSources = sourceList.filter((source) => !isDatabaseConfigured(source.db));
+
+  if (selectedDb && unavailableSources.length > 0) {
+    const unavailableResponse = databaseUnavailableResponse(selectedDb);
+    if (unavailableResponse) return unavailableResponse;
+  }
 
   const results = await Promise.all(
-    sourceList.map(async (source) => ({
-      db: source.db,
-      contacts: await getContactsFromDb(source.db),
-    })),
+    sourceList
+      .filter((source) => isDatabaseConfigured(source.db))
+      .map(async (source) => ({
+        db: source.db,
+        contacts: await getContactsFromDb(source.db),
+      })),
   );
 
-  return NextResponse.json({ sources: results });
+  return NextResponse.json({
+    sources: results,
+    unavailableSources: unavailableSources.map(({ db }) => ({
+      db,
+      envName: getDatabaseEnvName(db),
+    })),
+  });
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request);
-  if (!auth) {
-    return unauthorizedResponse();
-  }
-
   const dbName = request.nextUrl.searchParams.get('db') ?? 'mouhibhub';
   if (!isSupportedDatabase(dbName)) {
     return badRequestResponse('Invalid database selected for contacts.');
   }
+
+  const access = await verifyDatabaseRequest(request, dbName);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = databaseUnavailableResponse(dbName);
+  if (unavailableResponse) return unavailableResponse;
 
   const body = await request.json().catch(() => null);
   const name = String(body?.name ?? '').trim();
@@ -115,7 +134,7 @@ export async function POST(request: NextRequest) {
     status,
     createdAt: now,
     updatedAt: now,
-    createdBy: auth.email,
+    createdBy: String(access.user.email ?? ''),
   });
 
   const created = await db.collection('contacts').findOne({ _id: result.insertedId });

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../../lib/auth';
-import { getCollectionCount, getAvailableCollections } from '../../../../lib/mongodb';
+import { userCanAccessSite, verifyUserRequest } from '../../../../lib/auth';
+import {
+  getCollectionCount,
+  getAvailableCollections,
+  getDatabaseEnvName,
+  isDatabaseConfigured,
+} from '../../../../lib/mongodb';
 
 const websites = [
   {
@@ -18,7 +23,7 @@ const websites = [
 ];
 
 export async function GET(request: NextRequest) {
-  const session = await verifyAdminRequest(request);
+  const session = await verifyUserRequest(request);
 
   if (!session) {
     return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
@@ -27,8 +32,22 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  const allowedWebsites = websites.filter((site) => userCanAccessSite(session.user, site.db));
   const websiteData = await Promise.all(
-    websites.map(async (site) => {
+    allowedWebsites.map(async (site) => {
+      if (!isDatabaseConfigured(site.db)) {
+        return {
+          ...site,
+          status: 'Not configured',
+          configured: false,
+          configurationVariable: getDatabaseEnvName(site.db),
+          contacts: null,
+          reports: null,
+          availableCollections: [],
+          lastSeen: null,
+        };
+      }
+
       const availableCollections = await getAvailableCollections(site.db, [
         'contacts',
         'reports',
@@ -52,6 +71,8 @@ export async function GET(request: NextRequest) {
 
       return {
         ...site,
+        status: 'Connected',
+        configured: true,
         contacts: contactCount,
         reports: reportCount,
         availableCollections,

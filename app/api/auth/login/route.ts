@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminAuthSession, validateAdminCredentials } from '../../../../lib/auth';
+import { createAuthSession, validateUserCredentials } from '../../../../lib/auth';
 
 const COOKIE_NAME = 'mouhibhub-auth';
 
@@ -13,12 +13,12 @@ export async function POST(request: NextRequest) {
   const email = String(body?.email || '').trim().toLowerCase();
   const password = String(body?.password || '');
 
-  const validation = await validateAdminCredentials(email, password);
+  const validation = await validateUserCredentials(email, password);
 
   if (!validation.ok) {
     const message =
       validation.reason === 'pending'
-        ? 'Your account is pending approval. Only admin accounts can log in.'
+        ? 'Your account is pending approval. Contact an administrator for access.'
         : 'Invalid email or password';
 
     return new NextResponse(JSON.stringify({ message }), {
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const token = await createAdminAuthSession({
+  const token = await createAuthSession({
     email,
     userId: validation.userId,
     sessionVersion: validation.sessionVersion,

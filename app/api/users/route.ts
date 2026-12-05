@@ -1,10 +1,12 @@
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '../../../lib/mongodb';
-import { verifyAdminRequest } from '../../../lib/auth';
+import { verifyAdminRequest, verifyDatabaseRequest } from '../../../lib/auth';
+import { databaseUnavailableResponse } from '../../../lib/database-response';
+import { isSupportedSite, parseSiteAccess } from '../../../lib/site';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const VALID_ROLES = new Set(['admin', 'pending']);
+const VALID_ROLES = new Set(['admin', 'active', 'pending']);
 
 async function requireAdmin(request: NextRequest) {
   const session = await verifyAdminRequest(request);
@@ -26,6 +28,32 @@ async function requireAdmin(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const selectedDb = request.nextUrl.searchParams.get('db');
+  if (selectedDb) {
+    if (!isSupportedSite(selectedDb)) {
+      return new NextResponse(JSON.stringify({ message: 'Invalid website selected.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const access = await verifyDatabaseRequest(request, selectedDb);
+    if (!access.ok) return access.response;
+
+    const unavailableResponse = databaseUnavailableResponse(selectedDb);
+    if (unavailableResponse) return unavailableResponse;
+
+    const siteDb = await getDb(selectedDb);
+    const siteUsers = await siteDb.collection('users')
+      .find({}, { projection: { passwordHash: 0, sessionVersion: 0 } })
+      .sort({ email: 1 })
+      .toArray();
+
+    return NextResponse.json({
+      users: siteUsers.map((user) => ({ ...user, _id: String(user._id) })),
+    });
+  }
+
   const admin = await requireAdmin(request);
   if (!admin.ok) {
     return admin.response;
@@ -55,6 +83,8 @@ export async function POST(request: NextRequest) {
   const email = String(body?.email ?? '').trim().toLowerCase();
   const password = String(body?.password ?? '');
   const role = String(body?.role ?? 'pending').trim().toLowerCase();
+  const hasWebsiteField = body && Object.prototype.hasOwnProperty.call(body, 'websites');
+  const requestedWebsites = hasWebsiteField ? parseSiteAccess(body.websites) : [];
 
   if (!EMAIL_REGEX.test(email)) {
     return new NextResponse(JSON.stringify({ message: 'Please provide a valid email address.' }), {
@@ -71,7 +101,14 @@ export async function POST(request: NextRequest) {
   }
 
   if (!VALID_ROLES.has(role)) {
-    return new NextResponse(JSON.stringify({ message: 'Invalid role. Allowed roles: admin, pending.' }), {
+    return new NextResponse(JSON.stringify({ message: 'Invalid role. Allowed roles: pending, active, admin.' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (hasWebsiteField && requestedWebsites === null) {
+    return new NextResponse(JSON.stringify({ message: 'Website access contains an unsupported website.' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -92,6 +129,7 @@ export async function POST(request: NextRequest) {
     email,
     passwordHash,
     role,
+    websites: role === 'active' ? requestedWebsites : [],
     sessionVersion: 1,
     createdAt: now,
     updatedAt: now,

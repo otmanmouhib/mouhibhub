@@ -1,14 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Filter, GridFSBucket, ObjectId } from 'mongodb';
-import { verifyAdminRequest } from '../../../../../lib/auth';
-import { getSiteDb, isSupportedSite } from '../../../../../lib/site';
-
-function unauthorized() {
-  return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
-    status: 401,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
+import { verifyDatabaseRequest } from '../../../../../lib/auth';
+import { getSiteDb, isSupportedSite, siteDatabaseUnavailableResponse } from '../../../../../lib/site';
 
 function notFound(message = 'Not found') {
   return new NextResponse(JSON.stringify({ message }), {
@@ -58,14 +51,15 @@ function resolveRedirectUrl(request: NextRequest, src: string): string | null {
 
 export async function GET(request: NextRequest, context: { params: Promise<{ site: string; id: string }> }) {
   const { site, id } = await context.params;
-  const session = await verifyAdminRequest(request);
-  if (!session) {
-    return unauthorized();
-  }
-
   if (!isSupportedSite(site)) {
     return notFound('Website not found');
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const db = await getSiteDb(site);
   const filter = buildImageFilter(id);
@@ -104,17 +98,18 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
 
 export async function DELETE(request: NextRequest, context: { params: Promise<{ site: string; id: string }> }) {
   const { site, id } = await context.params;
-  const session = await verifyAdminRequest(request);
-  if (!session) {
-    return unauthorized();
-  }
-
   if (!isSupportedSite(site)) {
     return new NextResponse(JSON.stringify({ message: 'Website not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' },
     });
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const filter = buildImageFilter(id);
   const db = await getSiteDb(site);
@@ -128,17 +123,18 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ site: string; id: string }> }) {
   const { site, id } = await context.params;
-  const session = await verifyAdminRequest(request);
-  if (!session) {
-    return unauthorized();
-  }
-
   if (!isSupportedSite(site)) {
     return new NextResponse(JSON.stringify({ message: 'Website not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' },
     });
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const formData = await request.formData().catch(() => null);
   if (!formData) {

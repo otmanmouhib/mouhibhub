@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../../../lib/auth';
-import { getCollectionCount, getAvailableCollections } from '../../../../../lib/mongodb';
+import { verifyDatabaseRequest } from '../../../../../lib/auth';
+import {
+  getCollectionCount,
+  getAvailableCollections,
+} from '../../../../../lib/mongodb';
 import { getSiteDb } from '../../../../../lib/site';
+import { databaseUnavailableResponse } from '../../../../../lib/database-response';
 
 const websites = [
   {
@@ -19,15 +23,6 @@ const websites = [
 ];
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ site: string }> }) {
-  const session = await verifyAdminRequest(request);
-
-  if (!session) {
-    return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
   const resolvedParams = await params;
   const site = websites.find((entry) => entry.db === resolvedParams.site);
 
@@ -37,6 +32,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       headers: { 'Content-Type': 'application/json' },
     });
   }
+
+  const access = await verifyDatabaseRequest(request, site.db);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = databaseUnavailableResponse(site.db);
+  if (unavailableResponse) return unavailableResponse;
 
   const availableCollections = await getAvailableCollections(site.db, [
     'contacts',

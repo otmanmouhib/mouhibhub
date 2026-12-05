@@ -1,8 +1,9 @@
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { getDb, getUserByEmail } from './mongodb';
+import { isSupportedSite } from './site';
 
 const SECRET = process.env.AUTH_SECRET ?? (process.env.NODE_ENV !== 'production' ? 'dev-secret-mouhibhub' : undefined);
 
@@ -19,7 +20,7 @@ export type AuthTokenPayload = {
   exp?: number;
 };
 
-export type AdminCredentialsValidationResult =
+export type UserCredentialsValidationResult =
   | { ok: true; userId: string; sessionVersion: number }
   | { ok: false; reason: 'missing' | 'invalid' | 'pending' | 'forbidden' };
 
@@ -52,7 +53,7 @@ function createAuthToken(payload: { email: string; userId: string; sessionId: st
   return jwt.sign(payload, SECRET as string, { expiresIn: '1h' });
 }
 
-export async function createAdminAuthSession(payload: { email: string; userId: string; sessionVersion: number }) {
+export async function createAuthSession(payload: { email: string; userId: string; sessionVersion: number }) {
   const sessionId = randomUUID();
   const expiresAt = new Date(Date.now() + 61 * 60 * 1000);
   const sessions = await getAuthSessionCollection();
@@ -79,7 +80,7 @@ export function verifyAuthToken(token: string) {
   }
 }
 
-export async function verifyAdminToken(token: string) {
+async function verifyUserToken(token: string) {
   const payload = verifyAuthToken(token);
   if (
     !payload
@@ -91,7 +92,7 @@ export async function verifyAdminToken(token: string) {
   }
 
   const user = await getUserByEmail(payload.email);
-  if (!user || user.role !== 'admin') {
+  if (!user || !['admin', 'active'].includes(user.role)) {
     return null;
   }
 
@@ -117,6 +118,11 @@ export async function verifyAdminToken(token: string) {
   return { payload, user };
 }
 
+export async function verifyAdminToken(token: string) {
+  const session = await verifyUserToken(token);
+  return session?.user.role === 'admin' ? session : null;
+}
+
 export async function revokeAuthToken(token: string) {
   const payload = verifyAuthToken(token);
   if (!payload?.sessionId) {
@@ -127,7 +133,7 @@ export async function revokeAuthToken(token: string) {
   await sessions.deleteOne({ _id: payload.sessionId });
 }
 
-export async function verifyAdminRequest(request: NextRequest) {
+export async function verifyUserRequest(request: NextRequest) {
   const safeMethods = ['GET', 'HEAD', 'OPTIONS'];
   if (!safeMethods.includes(request.method.toUpperCase())) {
     const origin = request.headers.get('origin');
@@ -145,35 +151,85 @@ export async function verifyAdminRequest(request: NextRequest) {
   }
 
   const token = request.cookies.get('mouhibhub-auth')?.value ?? null;
-  return token ? verifyAdminToken(token) : null;
+  return token ? verifyUserToken(token) : null;
 }
 
-export async function validateAdminCredentials(email: string, password: string) {
+export async function verifyAdminRequest(request: NextRequest) {
+  const session = await verifyUserRequest(request);
+  return session?.user.role === 'admin' ? session : null;
+}
+
+export async function verifyDatabaseRequest(request: NextRequest, dbName: string) {
+  const session = await verifyUserRequest(request);
+  if (!session) {
+    return {
+      ok: false as const,
+      response: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  const hasAccess =
+    session.user.role === 'admin'
+    || (
+      session.user.role === 'active'
+      && isSupportedSite(dbName)
+      && Array.isArray(session.user.websites)
+      && session.user.websites.includes(dbName)
+    );
+
+  if (!hasAccess) {
+    return {
+      ok: false as const,
+      response: NextResponse.json({ message: 'You do not have access to this website.' }, { status: 403 }),
+    };
+  }
+
+  return { ok: true as const, ...session };
+}
+
+export function userCanAccessSite(user: unknown, site: string) {
+  if (!user || typeof user !== 'object' || !('role' in user)) {
+    return false;
+  }
+
+  const role = user.role;
+  const websites = 'websites' in user ? user.websites : undefined;
+
+  return role === 'admin'
+    || (
+      role === 'active'
+      && isSupportedSite(site)
+      && Array.isArray(websites)
+      && websites.includes(site)
+    );
+}
+
+export async function validateUserCredentials(email: string, password: string): Promise<UserCredentialsValidationResult> {
   if (!email || !password) {
-    return { ok: false, reason: 'missing' } satisfies AdminCredentialsValidationResult;
+    return { ok: false, reason: 'missing' };
   }
 
   const user = await getUserByEmail(email);
   if (!user || typeof user.passwordHash !== 'string') {
-    return { ok: false, reason: 'invalid' } satisfies AdminCredentialsValidationResult;
+    return { ok: false, reason: 'invalid' };
   }
 
   const validPassword = await bcrypt.compare(password, user.passwordHash);
   if (!validPassword) {
-    return { ok: false, reason: 'invalid' } satisfies AdminCredentialsValidationResult;
+    return { ok: false, reason: 'invalid' };
   }
 
   if (user.role === 'pending') {
-    return { ok: false, reason: 'pending' } satisfies AdminCredentialsValidationResult;
+    return { ok: false, reason: 'pending' };
   }
 
-  if (user.role !== 'admin') {
-    return { ok: false, reason: 'forbidden' } satisfies AdminCredentialsValidationResult;
+  if (user.role !== 'admin' && user.role !== 'active') {
+    return { ok: false, reason: 'forbidden' };
   }
 
   return {
     ok: true,
     userId: String(user._id),
     sessionVersion: typeof user.sessionVersion === 'number' ? user.sessionVersion : 0,
-  } satisfies AdminCredentialsValidationResult;
+  };
 }

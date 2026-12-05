@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminAuthSession, verifyAdminRequest } from '../../../../lib/auth';
+import { createAuthSession, verifyUserRequest } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/mongodb';
+import { isSupportedSite } from '../../../../lib/site';
 
 const COOKIE_NAME = 'mouhibhub-auth';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,7 +29,7 @@ function jsonResponse(payload: unknown, status = 200, cookie?: string) {
 }
 
 async function getCurrentUser(request: NextRequest) {
-  const session = await verifyAdminRequest(request);
+  const session = await verifyUserRequest(request);
 
   if (!session) {
     return null;
@@ -52,6 +53,9 @@ export async function GET(request: NextRequest) {
       _id: String(user._id),
       email: String(user.email ?? ''),
       role: String(user.role ?? ''),
+      websites: Array.isArray(user.websites)
+        ? user.websites.filter((site: unknown): site is string => typeof site === 'string' && isSupportedSite(site))
+        : [],
       createdAt: user.createdAt ?? null,
       updatedAt: user.updatedAt ?? null,
     },
@@ -114,7 +118,7 @@ export async function PATCH(request: NextRequest) {
   }
 
   const responseCookie = sessionChanged
-    ? createCookie(await createAdminAuthSession({
+    ? createCookie(await createAuthSession({
         email: String(refreshedUser.email ?? tokenEmail),
         userId: String(refreshedUser._id),
         sessionVersion: typeof refreshedUser.sessionVersion === 'number' ? refreshedUser.sessionVersion : 0,
@@ -128,6 +132,9 @@ export async function PATCH(request: NextRequest) {
         _id: String(refreshedUser._id),
         email: String(refreshedUser.email ?? ''),
         role: String(refreshedUser.role ?? ''),
+        websites: Array.isArray(refreshedUser.websites)
+          ? refreshedUser.websites.filter((site: unknown): site is string => typeof site === 'string' && isSupportedSite(site))
+          : [],
         createdAt: refreshedUser.createdAt ?? null,
         updatedAt: refreshedUser.updatedAt ?? null,
       },

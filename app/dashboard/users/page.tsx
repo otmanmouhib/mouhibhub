@@ -9,9 +9,15 @@ type User = {
   _id: string;
   email: string;
   role: string;
+  websites?: string[];
   createdAt?: string | null;
   updatedAt?: string | null;
 };
+
+const WEBSITE_OPTIONS = [
+  { value: 'atlanticdunes', label: 'Atlantic Dunes' },
+  { value: 'adrobiofarm', label: 'Adro Bio Farm' },
+];
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -20,17 +26,20 @@ export default function UsersPage() {
   const [creating, setCreating] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [resettingId, setResettingId] = useState<string | null>(null);
 
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [newRole, setNewRole] = useState('pending');
+  const [newWebsites, setNewWebsites] = useState<string[]>([]);
 
   const [editUserId, setEditUserId] = useState<string | null>(null);
   const [editEmail, setEditEmail] = useState('');
   const [editPassword, setEditPassword] = useState('');
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [editRole, setEditRole] = useState('pending');
+  const [editWebsites, setEditWebsites] = useState<string[]>([]);
 
   const router = useRouter();
 
@@ -92,6 +101,7 @@ export default function UsersPage() {
     setEditUserId(user._id);
     setEditEmail(user.email);
     setEditRole(user.role);
+    setEditWebsites(Array.isArray(user.websites) ? user.websites : []);
     setEditPassword('');
     setShowEditPassword(false);
   }
@@ -100,6 +110,7 @@ export default function UsersPage() {
     setEditUserId(null);
     setEditEmail('');
     setEditRole('pending');
+    setEditWebsites([]);
     setEditPassword('');
     setShowEditPassword(false);
   }
@@ -116,6 +127,7 @@ export default function UsersPage() {
           email: newEmail,
           password: newPassword,
           role: newRole,
+          websites: newWebsites,
         }),
       });
 
@@ -131,6 +143,7 @@ export default function UsersPage() {
       setNewPassword('');
       setShowNewPassword(false);
       setNewRole('pending');
+      setNewWebsites([]);
       toast.success('User created successfully.');
       await fetchUsers();
     } catch (err) {
@@ -141,6 +154,10 @@ export default function UsersPage() {
   }
 
   async function handleUpdateUser(userId: string) {
+    const originalWebsites = users.find((user) => user._id === userId)?.websites ?? [];
+    const websitesChanged = JSON.stringify([...new Set(originalWebsites)].sort())
+      !== JSON.stringify([...new Set(editWebsites)].sort());
+
     setUpdatingId(userId);
 
     try {
@@ -151,6 +168,7 @@ export default function UsersPage() {
           email: editEmail,
           password: editPassword,
           role: editRole,
+          ...(websitesChanged ? { websites: editWebsites } : {}),
         }),
       });
 
@@ -207,11 +225,42 @@ export default function UsersPage() {
     return parsed.toLocaleString();
   }
 
+  function getWebsiteLabels(websites: string[]) {
+    return WEBSITE_OPTIONS
+      .filter((site) => websites.includes(site.value))
+      .map((site) => site.label)
+      .join(', ');
+  }
+
+  async function handleSendResetEmail(userId: string, email: string) {
+    setResettingId(userId);
+
+    try {
+      const response = await fetchWithAuthRedirect(router, `/api/users/${userId}/send-reset-email`, {
+        method: 'POST',
+      });
+
+      if (response.status === 401) return;
+
+      const payload = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(payload?.message || 'Failed to send reset email');
+      }
+
+      toast.success(`Password reset email sent to ${email}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send reset email');
+    } finally {
+      setResettingId(null);
+    }
+  }
+
   return (
     <div className="space-y-8 p-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-800">User Management</h1>
-        <p className="text-sm text-gray-600">CRUD users and manage roles in the mouhibhub database.</p>
+        <p className="text-sm text-gray-600">Approve accounts, assign website access, and manage platform users.</p>
       </div>
 
       <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -262,6 +311,7 @@ export default function UsersPage() {
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
           >
             <option value="pending">pending</option>
+            <option value="active">active</option>
             <option value="admin">admin</option>
           </select>
           <button
@@ -271,6 +321,27 @@ export default function UsersPage() {
           >
             {creating ? 'Creating...' : 'Create user'}
           </button>
+          {newRole === 'active' ? (
+            <fieldset className="space-y-2 md:col-span-4">
+              <legend className="text-sm font-medium text-gray-700">Website access (required)</legend>
+              <div className="flex flex-wrap gap-4">
+                {WEBSITE_OPTIONS.map((site) => (
+                  <label key={site.value} className="inline-flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={newWebsites.includes(site.value)}
+                      onChange={() => setNewWebsites((current) => (
+                        current.includes(site.value)
+                          ? current.filter((value) => value !== site.value)
+                          : [...current, site.value]
+                      ))}
+                    />
+                    {site.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
         </form>
       </section>
 
@@ -285,6 +356,7 @@ export default function UsersPage() {
               <tr>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Website Access</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Updated</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
@@ -293,11 +365,11 @@ export default function UsersPage() {
             <tbody className="divide-y divide-gray-200">
               {loading ? (
                 <tr>
-                  <td className="px-6 py-4 text-sm text-gray-500" colSpan={5}>Loading users...</td>
+                  <td className="px-6 py-4 text-sm text-gray-500" colSpan={6}>Loading users...</td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td className="px-6 py-4 text-sm text-gray-500" colSpan={5}>No users found.</td>
+                  <td className="px-6 py-4 text-sm text-gray-500" colSpan={6}>No users found.</td>
                 </tr>
               ) : (
                 users.map((user) => {
@@ -324,10 +396,45 @@ export default function UsersPage() {
                             className="rounded-md border border-gray-300 px-2 py-1 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
                           >
                             <option value="pending">pending</option>
+                            <option value="active">active</option>
                             <option value="admin">admin</option>
                           </select>
                         ) : (
                           user.role
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-700">
+                        {isEditing ? (
+                          editRole === 'active' ? (
+                            <div className="space-y-2">
+                              {WEBSITE_OPTIONS.map((site) => (
+                                <label key={site.value} className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={editWebsites.includes(site.value)}
+                                    onChange={() => setEditWebsites((current) => (
+                                      current.includes(site.value)
+                                        ? current.filter((value) => value !== site.value)
+                                        : [...current, site.value]
+                                    ))}
+                                  />
+                                  {site.label}
+                                </label>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-gray-500">
+                              {editRole === 'admin'
+                                ? 'Administrator: all websites'
+                                : `Access disabled while pending${editWebsites.length ? `; saved grants: ${getWebsiteLabels(editWebsites)}` : ''}`}
+                            </span>
+                          )
+                        ) : user.role === 'admin' ? (
+                          'All websites'
+                        ) : user.role === 'active' ? (
+                          getWebsiteLabels(user.websites ?? []) || 'No websites assigned'
+                        ) : (
+                          `Disabled while pending${user.websites?.length ? ` (saved: ${getWebsiteLabels(user.websites)})` : ''}`
                         )}
                       </td>
                       <td className="px-6 py-4 text-xs text-gray-600">{formatDate(user.createdAt)}</td>
@@ -384,13 +491,21 @@ export default function UsersPage() {
                             </div>
                           </div>
                         ) : (
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
                               onClick={() => startEdit(user)}
                               className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
                             >
                               Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSendResetEmail(user._id, user.email)}
+                              disabled={resettingId === user._id}
+                              className="rounded-md border border-blue-300 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {resettingId === user._id ? 'Sending...' : 'Reset Password'}
                             </button>
                             <button
                               type="button"

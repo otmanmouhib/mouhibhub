@@ -21,25 +21,6 @@ function loadEnv() {
 
 async function main() {
   const env = loadEnv();
-  const targets = [
-    { dbName: 'mouhibhub', envName: 'MOUHIBHUB_MONGODB_URI' },
-    { dbName: 'atlanticdunes', envName: 'ATLANTICDUNES_MONGODB_URI' },
-    { dbName: 'adrobiofarm', envName: 'ADROBIOFARM_MONGODB_URI' },
-  ];
-  const sample = [
-    {
-      name: 'Test User',
-      email: 'test@example.com',
-      message: 'This is a sample contact submission created for development.',
-      createdAt: new Date().toISOString(),
-    },
-    {
-      name: 'Jane Doe',
-      email: 'jane.doe@example.com',
-      message: 'Please contact me with more information about your services.',
-      createdAt: new Date().toISOString(),
-    },
-  ];
   const adminEmail = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
   const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
 
@@ -53,47 +34,37 @@ async function main() {
     throw new Error('INITIAL_ADMIN_PASSWORD must be at least 8 characters long.');
   }
 
-  const missingUris = targets
-    .filter(({ envName }) => !(env[envName] || process.env[envName]))
-    .map(({ envName }) => envName);
-  if (missingUris.length > 0) {
-    throw new Error(`Missing required database connection strings: ${missingUris.join(', ')}`);
+  const uri = env.MOUHIBHUB_MONGODB_URI || process.env.MOUHIBHUB_MONGODB_URI;
+  if (!uri) {
+    throw new Error('Missing required database connection string: MOUHIBHUB_MONGODB_URI');
   }
 
-  for (const { dbName, envName } of targets) {
-    const uri = env[envName] || process.env[envName];
-    const client = new MongoClient(uri);
-    try {
-      await client.connect();
-      const db = client.db(dbName);
-      const result = await db.collection('contacts').insertMany(sample);
-      console.log(`Inserted ${result.insertedCount} documents into ${dbName}.contacts`);
-
-      if (dbName === 'mouhibhub') {
-        const passwordHash = bcrypt.hashSync(adminPassword, 10);
-        await db.collection('users').updateOne(
-          { email: adminEmail },
-          {
-            $set: {
-              email: adminEmail,
-              passwordHash,
-              role: 'admin',
-              updatedAt: new Date().toISOString(),
-            },
-            $setOnInsert: {
-              createdAt: new Date().toISOString(),
-            },
-            $inc: {
-              sessionVersion: 1,
-            },
-          },
-          { upsert: true },
-        );
-        console.log('Seeded the initial admin user into mouhibhub.users.');
-      }
-    } finally {
-      await client.close();
-    }
+  const client = new MongoClient(uri);
+  try {
+    await client.connect();
+    const db = client.db('mouhibhub');
+    const passwordHash = bcrypt.hashSync(adminPassword, 10);
+    await db.collection('users').updateOne(
+      { email: adminEmail },
+      {
+        $set: {
+          email: adminEmail,
+          passwordHash,
+          role: 'admin',
+          updatedAt: new Date().toISOString(),
+        },
+        $setOnInsert: {
+          createdAt: new Date().toISOString(),
+        },
+        $inc: {
+          sessionVersion: 1,
+        },
+      },
+      { upsert: true },
+    );
+    console.log('Seeded the initial admin user into mouhibhub.users.');
+  } finally {
+    await client.close();
   }
 
   console.log('\nSeeding complete.');

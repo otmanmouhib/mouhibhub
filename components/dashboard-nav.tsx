@@ -7,6 +7,8 @@ import { usePathname, useSearchParams } from 'next/navigation';
 type WebsiteItem = {
   db: string;
   label: string;
+  configured: boolean;
+  configurationVariable?: string;
   availableCollections: string[];
 };
 
@@ -82,9 +84,11 @@ function buildSitePages(siteName: string, availableCollections: string[]): PageI
   ];
 }
 
-export default function DashboardNav() {
+export default function DashboardNav({ role = '' }: { role?: string }) {
   const pathname = usePathname();
   const [websites, setWebsites] = useState<WebsiteItem[]>([]);
+  const [websitesLoading, setWebsitesLoading] = useState(true);
+  const [websitesError, setWebsitesError] = useState<string | null>(null);
   const [expandedSites, setExpandedSites] = useState<Record<string, boolean>>({});
   const [expandedPageSubmenus, setExpandedPageSubmenus] = useState<Record<string, boolean>>({});
   const [expandedPoleSubmenus, setExpandedPoleSubmenus] = useState<Record<string, boolean>>({});
@@ -98,11 +102,15 @@ export default function DashboardNav() {
     async function loadWebsites() {
       try {
         const response = await fetch('/api/dashboard/websites');
-        if (!response.ok) return;
+        if (!response.ok) {
+          throw new Error(`Unable to load websites (HTTP ${response.status}).`);
+        }
         const data = await response.json();
         setWebsites(Array.isArray(data?.websites) ? data.websites : []);
-      } catch {
-        setWebsites([]);
+      } catch (error) {
+        setWebsitesError(error instanceof Error ? error.message : 'Unable to load websites.');
+      } finally {
+        setWebsitesLoading(false);
       }
     }
 
@@ -110,12 +118,13 @@ export default function DashboardNav() {
   }, []);
 
   useEffect(() => {
-    if (!websites.length) return;
+    const configuredWebsites = websites.filter((site) => site.configured);
+    if (!configuredWebsites.length) return;
 
     async function loadSiteMeta() {
       const meta: Record<string, SiteMeta> = {};
       await Promise.all(
-        websites.map(async (site) => {
+        configuredWebsites.map(async (site) => {
           const shouldLoadPoles = site.availableCollections.includes('poles') || site.availableCollections.includes('domains');
           const poleItems: RelatedItem[] = [];
           const poleLookup = new Map<string, string>();
@@ -353,10 +362,13 @@ export default function DashboardNav() {
       })),
     [websites],
   );
+  const visibleItems = role === 'admin'
+    ? items
+    : items.filter((item) => item.href === '/dashboard');
 
   return (
     <nav className="space-y-0.5">
-      {items.slice(0, 1).map((item) => {
+      {visibleItems.slice(0, 1).map((item) => {
         const active = pathname === item.href;
         return (
           <Link
@@ -398,10 +410,27 @@ export default function DashboardNav() {
 
         {sitesOpen && (
           <div className="ml-3 mt-0.5 space-y-0.5 border-l border-slate-200/60 pl-2.5">
-            {websiteGroups.length === 0 ? (
+            {websitesLoading ? (
               <div className="px-3.5 py-2 text-xs text-brand-500">Loading websites...</div>
+            ) : websitesError ? (
+              <div className="px-3.5 py-2 text-xs text-rose-600">{websitesError}</div>
+            ) : websiteGroups.length === 0 ? (
+              <div className="px-3.5 py-2 text-xs text-brand-500">
+                {role === 'admin' ? 'No websites are available.' : 'No website access is assigned.'}
+              </div>
             ) : (
               websiteGroups.map((site) => {
+                if (!site.configured) {
+                  return (
+                    <div key={site.db} className="rounded-lg px-3 py-2 text-xs text-amber-800">
+                      <div className="font-medium">{site.label} — Not configured</div>
+                      <div className="mt-1 break-words text-amber-700">
+                        Set <code>{site.configurationVariable}</code> on the server.
+                      </div>
+                    </div>
+                  );
+                }
+
                 const siteActive = pathname === `/dashboard/websites/${site.db}` || pathname.startsWith(`/dashboard/websites/${site.db}/`);
                 const expanded = expandedSites[site.db] ?? siteActive;
                 return (
@@ -788,7 +817,7 @@ export default function DashboardNav() {
         )}
       </div>
 
-      {items.slice(1).map((item) => {
+      {visibleItems.slice(1).map((item) => {
         const active = pathname === item.href;
         return (
           <Link

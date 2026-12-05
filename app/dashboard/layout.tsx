@@ -1,16 +1,93 @@
 'use client';
 
-import { Suspense, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import DashboardNav from '../../components/dashboard-nav';
+
+type DashboardUser = {
+  role: string;
+  websites: string[];
+};
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [user, setUser] = useState<DashboardUser | null>(null);
+  const [loadingUser, setLoadingUser] = useState(true);
+  const [accessError, setAccessError] = useState<string | null>(null);
   const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadUser() {
+      try {
+        const response = await fetch('/api/users/me');
+        if (response.status === 401) {
+          router.replace('/login');
+          return;
+        }
+
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload?.message || 'Unable to verify dashboard access.');
+        }
+
+        if (!cancelled) {
+          setUser({
+            role: String(payload.user?.role ?? ''),
+            websites: Array.isArray(payload.user?.websites) ? payload.user.websites : [],
+          });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAccessError(error instanceof Error ? error.message : 'Unable to verify dashboard access.');
+        }
+      } finally {
+        if (!cancelled) setLoadingUser(false);
+      }
+    }
+
+    loadUser();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  const adminOnlyPath = ['/dashboard/users', '/dashboard/contacts', '/dashboard/settings']
+    .some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const requestedSite = pathname.startsWith('/dashboard/websites/')
+    ? pathname.split('/')[3]
+    : undefined;
+  const unauthorizedSite = Boolean(
+    requestedSite
+    && user
+    && user.role !== 'admin'
+    && !user.websites.includes(requestedSite),
+  );
+  const accessDenied = Boolean(user && user.role !== 'admin' && (adminOnlyPath || unauthorizedSite));
+
+  useEffect(() => {
+    if (accessDenied) {
+      router.replace('/dashboard');
+    }
+  }, [accessDenied, router]);
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
+  }
+
+  if (loadingUser) {
+    return <div className="p-8 text-sm text-slate-600">Checking dashboard access...</div>;
+  }
+
+  if (accessError) {
+    return <div role="alert" className="p-8 text-sm text-rose-700">{accessError}</div>;
+  }
+
+  if (!user || accessDenied) {
+    return <div className="p-8 text-sm text-slate-600">Redirecting...</div>;
   }
 
   return (
@@ -31,7 +108,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
 
               <Suspense fallback={<div className="text-sm text-slate-500">Loading navigation…</div>}>
-                <DashboardNav />
+                <DashboardNav role={user.role} />
               </Suspense>
             </div>
 

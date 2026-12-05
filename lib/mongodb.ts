@@ -23,13 +23,22 @@ export function isSupportedDatabase(dbName: string): dbName is SupportedDatabase
   return supportedDatabases.includes(dbName as SupportedDatabase);
 }
 
-function getConnectionConfig(dbName: string) {
+export function getDatabaseEnvName(dbName: string) {
   if (!isSupportedDatabase(dbName)) {
     throw new Error(`Unsupported database: ${dbName}`);
   }
 
-  const envName = connectionEnvNames[dbName];
-  const uri = process.env[envName];
+  return connectionEnvNames[dbName];
+}
+
+export function isDatabaseConfigured(dbName: string) {
+  const envName = getDatabaseEnvName(dbName);
+  return Boolean(process.env[envName]?.trim());
+}
+
+function getConnectionConfig(dbName: string) {
+  const envName = getDatabaseEnvName(dbName);
+  const uri = process.env[envName]?.trim();
 
   if (!uri) {
     throw new Error(`Please define the ${envName} environment variable.`);

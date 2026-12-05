@@ -1,7 +1,8 @@
 import { ObjectId } from 'mongodb';
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../../lib/auth';
+import { verifyDatabaseRequest } from '../../../../lib/auth';
 import { getDb, isSupportedDatabase } from '../../../../lib/mongodb';
+import { databaseUnavailableResponse } from '../../../../lib/database-response';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -26,16 +27,6 @@ function notFoundResponse() {
   });
 }
 
-async function requireAuth(request: NextRequest) {
-  const session = await verifyAdminRequest(request);
-
-  if (!session) {
-    return null;
-  }
-
-  return session.payload;
-}
-
 function parseContactId(id: string) {
   if (!ObjectId.isValid(id)) {
     return null;
@@ -45,17 +36,23 @@ function parseContactId(id: string) {
 }
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const auth = await requireAuth(request);
-  if (!auth) {
-    return unauthorizedResponse();
-  }
-
   const { id } = await context.params;
   const contactId = parseContactId(id);
 
   if (!contactId) {
     return badRequestResponse('Invalid contact id.');
   }
+
+  const dbName = request.nextUrl.searchParams.get('db') ?? 'mouhibhub';
+  if (!isSupportedDatabase(dbName)) {
+    return badRequestResponse('Invalid database selected for contacts.');
+  }
+
+  const access = await verifyDatabaseRequest(request, dbName);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = databaseUnavailableResponse(dbName);
+  if (unavailableResponse) return unavailableResponse;
 
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
@@ -72,11 +69,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     return badRequestResponse('Please provide a valid email address.');
   }
 
-  const dbName = request.nextUrl.searchParams.get('db') ?? 'mouhibhub';
-  if (!isSupportedDatabase(dbName)) {
-    return badRequestResponse('Invalid database selected for contacts.');
-  }
-
   const db = await getDb(dbName);
   const existing = await db.collection('contacts').findOne({ _id: contactId });
 
@@ -86,7 +78,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
   const updates: Record<string, unknown> = {
     updatedAt: new Date().toISOString(),
-    updatedBy: auth.email,
+    updatedBy: String(access.user.email ?? ''),
   };
 
   if (name) {
@@ -128,11 +120,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 }
 
 export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const auth = await requireAuth(request);
-  if (!auth) {
-    return unauthorizedResponse();
-  }
-
   const { id } = await context.params;
   const contactId = parseContactId(id);
 
@@ -144,6 +131,12 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   if (!isSupportedDatabase(dbName)) {
     return badRequestResponse('Invalid database selected for contacts.');
   }
+
+  const access = await verifyDatabaseRequest(request, dbName);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = databaseUnavailableResponse(dbName);
+  if (unavailableResponse) return unavailableResponse;
 
   const db = await getDb(dbName);
   const existing = await db.collection('contacts').findOne({ _id: contactId });

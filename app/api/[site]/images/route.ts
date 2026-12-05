@@ -1,13 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../../lib/auth';
-import { getSiteDb, isSupportedSite } from '../../../../lib/site';
-
-function unauthorized() {
-  return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
-    status: 401,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
+import { verifyDatabaseRequest } from '../../../../lib/auth';
+import { getSiteDb, isSupportedSite, siteDatabaseUnavailableResponse } from '../../../../lib/site';
 
 function badRequest(message: string) {
   return new NextResponse(JSON.stringify({ message }), {
@@ -36,17 +29,18 @@ function generateUniqueSlug(filename: string, index: number) {
 
 export async function POST(request: NextRequest, context: { params: Promise<{ site: string }> }) {
   const { site } = await context.params;
-  const session = await verifyAdminRequest(request);
-  if (!session) {
-    return unauthorized();
-  }
-
   if (!isSupportedSite(site)) {
     return new NextResponse(JSON.stringify({ message: 'Website not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' },
     });
   }
+
+  const access = await verifyDatabaseRequest(request, site);
+  if (!access.ok) return access.response;
+
+  const unavailableResponse = siteDatabaseUnavailableResponse(site);
+  if (unavailableResponse) return unavailableResponse;
 
   const formData = await request.formData().catch(() => null);
   if (!formData) {

@@ -10,10 +10,12 @@ type WebsiteSummary = {
   label: string;
   url: string;
   status: string;
-  contacts: number;
-  reports: number;
+  configured: boolean;
+  configurationVariable?: string;
+  contacts: number | null;
+  reports: number | null;
   availableCollections: string[];
-  lastSeen: string;
+  lastSeen: string | null;
 };
 
 export default function WebsitesPage() {
@@ -79,48 +81,62 @@ export default function WebsitesPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {websites.map((website) => (
-            <Link
+            <div
               key={website.db}
-              href={`/dashboard/websites/${website.db}`}
-              className="group relative overflow-hidden rounded-xl border border-slate-200/60 bg-white p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md hover:border-brand-300/60"
+              className={`group relative overflow-hidden rounded-xl border border-slate-200/60 bg-white p-6 shadow-sm ${
+                website.configured ? 'transition-all duration-200 hover:-translate-y-1 hover:shadow-md hover:border-brand-300/60' : 'opacity-80'
+              }`}
             >
               <div className="absolute right-0 top-0 h-32 w-32 translate-x-12 -translate-y-12 rounded-full bg-brand-500/5 transition-transform duration-300 group-hover:scale-110"></div>
               
               <div className="relative">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1">
-                    <h2 className="text-lg font-semibold text-slate-900 group-hover:text-brand-600 transition-colors">{website.label}</h2>
+                    <h2 className={`text-lg font-semibold text-slate-900 ${website.configured ? 'group-hover:text-brand-600 transition-colors' : ''}`}>{website.label}</h2>
                     <p className="mt-1 text-sm text-slate-500">{website.url}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 ring-1 ring-inset ring-emerald-200/50">
-                    <div className="h-1.5 w-1.5 rounded-full bg-emerald-500"></div>
-                    <span className="text-xs font-medium text-emerald-700">{website.status}</span>
+                  <div className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 ring-1 ring-inset ${
+                    website.configured
+                      ? 'bg-emerald-50 ring-emerald-200/50'
+                      : 'bg-amber-50 ring-amber-200/50'
+                  }`}>
+                    <div className={`h-1.5 w-1.5 rounded-full ${website.configured ? 'bg-emerald-500' : 'bg-amber-500'}`}></div>
+                    <span className={`text-xs font-medium ${website.configured ? 'text-emerald-700' : 'text-amber-700'}`}>{website.status}</span>
                   </div>
                 </div>
 
                 <div className="mt-5 grid grid-cols-3 gap-3">
                   <div className="rounded-lg border border-slate-200/60 bg-slate-50/50 px-3 py-2">
                     <p className="text-xs font-medium text-slate-500">Contacts</p>
-                    <p className="mt-1 text-lg font-semibold text-slate-900">{website.contacts}</p>
+                    <p className="mt-1 text-lg font-semibold text-slate-900">{website.contacts ?? '—'}</p>
                   </div>
                   <div className="rounded-lg border border-slate-200/60 bg-slate-50/50 px-3 py-2">
                     <p className="text-xs font-medium text-slate-500">Reports</p>
-                    <p className="mt-1 text-lg font-semibold text-slate-900">{website.reports}</p>
+                    <p className="mt-1 text-lg font-semibold text-slate-900">{website.reports ?? '—'}</p>
                   </div>
                   <div className="rounded-lg border border-slate-200/60 bg-slate-50/50 px-3 py-2">
                     <p className="text-xs font-medium text-slate-500">Collections</p>
-                    <p className="mt-1 text-lg font-semibold text-slate-900">{website.availableCollections.length}</p>
+                    <p className="mt-1 text-lg font-semibold text-slate-900">{website.configured ? website.availableCollections.length : '—'}</p>
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center gap-2 text-sm font-medium text-brand-600 group-hover:text-brand-700 transition-colors">
-                  <span>Manage website</span>
-                  <svg className="h-4 w-4 transition-transform group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                </div>
+                {website.configured ? (
+                  <Link
+                    href={`/dashboard/websites/${website.db}`}
+                    className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-brand-600 transition-colors hover:text-brand-700"
+                  >
+                    <span>Manage website</span>
+                    <svg className="h-4 w-4 transition-transform group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </Link>
+                ) : (
+                  <p className="mt-4 text-sm text-amber-800">
+                    Content controls unavailable. Configure <code>{website.configurationVariable}</code> on the server.
+                  </p>
+                )}
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       )}

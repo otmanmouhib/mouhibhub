@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '../../../../lib/auth';
-import { getDb } from '../../../../lib/mongodb';
+import { userCanAccessSite, verifyUserRequest } from '../../../../lib/auth';
+import { getDatabaseEnvName, getDb, isDatabaseConfigured } from '../../../../lib/mongodb';
 
 export async function GET(request: NextRequest) {
-  const session = await verifyAdminRequest(request);
+  const session = await verifyUserRequest(request);
 
   if (!session) {
     return new NextResponse(JSON.stringify({ message: 'Unauthorized' }), {
@@ -13,23 +13,34 @@ export async function GET(request: NextRequest) {
   }
 
   const sources = ['atlanticdunes', 'adrobiofarm'];
+  const allowedSources = sources.filter((dbName) => userCanAccessSite(session.user, dbName));
+  const configuredSources = allowedSources.filter(isDatabaseConfigured);
+  const unconfiguredSources = allowedSources.filter((dbName) => !isDatabaseConfigured(dbName));
 
   const counts = await Promise.all(
-    sources.map(async (dbName) => {
+    configuredSources.map(async (dbName) => {
       const db = await getDb(dbName);
       return db.collection('contacts').countDocuments();
     }),
   );
 
   const totalContacts = counts.reduce((sum, count) => sum + count, 0);
-  const mouhibhubDb = await getDb('mouhibhub');
-  const usersCount = await mouhibhubDb.collection('users').countDocuments();
-
-  return NextResponse.json({
-    websitesMonitored: sources.length,
-    databases: sources.length,
+  const stats: Record<string, unknown> = {
+    role: session.user.role,
+    websitesMonitored: configuredSources.length,
+    databases: configuredSources.length,
     contacts: totalContacts,
-    users: usersCount,
-    health: 'Healthy',
-  });
+    health: unconfiguredSources.length > 0 ? 'Degraded' : 'Healthy',
+    unconfiguredDatabases: unconfiguredSources.map((dbName) => ({
+      db: dbName,
+      envName: getDatabaseEnvName(dbName),
+    })),
+  };
+
+  if (session.user.role === 'admin') {
+    const mouhibhubDb = await getDb('mouhibhub');
+    stats.users = await mouhibhubDb.collection('users').countDocuments();
+  }
+
+  return NextResponse.json(stats);
 }
