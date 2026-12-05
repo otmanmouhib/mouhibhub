@@ -106,9 +106,12 @@ async function sendPasswordResetLinkEmail(email: string, resetToken: string) {
 ║           📧 PASSWORD RESET LINK (MOCK MODE)           ║
 ╠════════════════════════════════════════════════════════╣
 ║ To: ${email.padEnd(50)}║
-║ Link: ${resetUrl.substring(0, 48)}║
+║ Token: ${resetToken}║
 ║                                                        ║
-║ For testing: Click link or copy token to reset form   ║
+║ Full Link:                                             ║
+║ ${resetUrl}║
+║                                                        ║
+║ For testing: Use token or click link to reset form    ║
 ╚════════════════════════════════════════════════════════╝
 `);
     return { ok: true, messageId: 'mock-123' };
