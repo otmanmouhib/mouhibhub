@@ -1,20 +1,31 @@
-import { Resend } from 'resend';
+import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 
-let resend: Resend | null = null;
+async function sendEmail(to: string, subject: string, html: string) {
+  const user = process.env.GMAIL_USER?.trim();
+  const password = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
 
-function getResend() {
-  if (!resend) {
-    if (!process.env.RESEND_API_KEY) {
-      throw new Error('RESEND_API_KEY environment variable is not set');
-    }
-    resend = new Resend(process.env.RESEND_API_KEY);
+  if (!user || !password) {
+    throw new Error('GMAIL_USER and GMAIL_APP_PASSWORD environment variables are required');
   }
-  return resend;
+
+  const transport = nodemailer.createTransport({
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    auth: { user, pass: password },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000,
+  });
+  const result = await transport.sendMail({
+    from: { name: 'MouhibHub', address: user },
+    to,
+    subject,
+    html,
+  });
+  return result.messageId;
 }
-
-const SENDER_EMAIL = process.env.RESEND_SENDER_EMAIL || 'onboard@resend.dev';
-
 // Get BASE_URL with optional production validation (called at runtime, not import time)
 export function getBaseUrl(): string {
   const baseUrl = process.env.BASE_URL;
@@ -118,27 +129,21 @@ async function sendRegistrationCodeEmail(email: string, code: string) {
 
   try {
     const baseUrl = getBaseUrl();
-    const result = await getResend().emails.send({
-      from: SENDER_EMAIL,
-      to: email,
-      subject: 'Verify your email - MouhibHub',
-      html: `
+    const messageId = await sendEmail(
+      email,
+      'Verify your email - MouhibHub',
+      `
         <p>Welcome to MouhibHub!</p>
         <p>Please verify your email address to complete registration.</p>
         <p style="font-size: 24px; font-weight: bold; letter-spacing: 2px; margin: 20px 0;">${code}</p>
         <p>Or enter this code on the verification page.</p>
-        <p><a href="${baseUrl}/register/verify" style="background-color: #4f46e5; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Go to Verification Page</a></p>
+        <p><a href="${baseUrl}/register" style="background-color: #4f46e5; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Go to Registration Page</a></p>
         <p>This code expires in 15 minutes.</p>
         <p>If you did not create this account, ignore this email.</p>
       `,
-    });
+    );
 
-    if (result.error) {
-      console.error('Resend error:', result.error);
-      return { ok: false, error: result.error };
-    }
-
-    return { ok: true, messageId: result.data?.id };
+    return { ok: true, messageId };
   } catch (error) {
     console.error('Failed to send registration code email:', error);
     return { ok: false, error: String(error) };
@@ -168,11 +173,10 @@ async function sendPasswordResetLinkEmail(email: string, resetToken: string) {
   try {
     const baseUrl = getBaseUrl();
     const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
-    const result = await getResend().emails.send({
-      from: SENDER_EMAIL,
-      to: email,
-      subject: 'Reset your MouhibHub password',
-      html: `
+    const messageId = await sendEmail(
+      email,
+      'Reset your MouhibHub password',
+      `
         <p>Someone requested a password reset for your MouhibHub account.</p>
         <p>Click the link below to set a new password:</p>
         <p><a href="${resetUrl}" style="background-color: #4f46e5; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Reset Password</a></p>
@@ -180,14 +184,9 @@ async function sendPasswordResetLinkEmail(email: string, resetToken: string) {
         <p>This link expires in 15 minutes.</p>
         <p>If you did not request this reset, ignore this email.</p>
       `,
-    });
+    );
 
-    if (result.error) {
-      console.error('Resend error:', result.error);
-      return { ok: false, error: result.error };
-    }
-
-    return { ok: true, messageId: result.data?.id };
+    return { ok: true, messageId };
   } catch (error) {
     console.error('Failed to send password reset email:', error);
     return { ok: false, error: String(error) };

@@ -72,8 +72,15 @@ The platform is intended to:
 ### 4.1 Required Environment Variables
 - `MOUHIBHUB_MONGODB_URI` (required for admin authentication and internal data)
 - `AUTH_SECRET`
-- `RESEND_API_KEY` (Resend email service for password resets and email verification)
+- `GMAIL_USER` (Gmail address used to send password resets and verification codes)
+- `GMAIL_APP_PASSWORD` (Google app password for that account; not the Gmail login password)
 - `BASE_URL` (Base URL for email links; e.g., `https://yourdomain.com` for production)
+
+To send emails, enable 2-Step Verification on the Gmail account and create an
+[app password](https://support.google.com/accounts/answer/185833). Set these
+variables in the Vercel Production environment and redeploy. Keep the app
+password private and never commit it. Gmail's sending limits apply; replies
+will arrive at the sending Gmail address.
 
 Configure `ATLANTICDUNES_MONGODB_URI` and `ADROBIOFARM_MONGODB_URI` when those
 sites need to be managed. Each URI connects to exactly one cluster: MouhibHub,
