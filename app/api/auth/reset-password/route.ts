@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Verify and consume the token
-  const isValid = await verifyToken(tokenHash, 'password-reset', record.userId, record.email);
+  const isValid = await verifyToken(token, 'password-reset', record.userId, record.email);
   if (!isValid) {
     return new NextResponse(JSON.stringify({ message: 'Invalid or expired reset link.' }), {
       status: 400,

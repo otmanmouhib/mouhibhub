@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { hashToken } from '../../../../../lib/email';
 import { verifyToken } from '../../../../../lib/tokens';
 import { checkRateLimit } from '../../../../../lib/rate-limit';
 
@@ -57,8 +56,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Verify the code (don't consume it yet - will be consumed on password set)
-  const tokenHash = await hashToken(code);
-  const isValid = await verifyToken(tokenHash, 'registration', null, email, false);
+  const isValid = await verifyToken(code, 'registration', null, email, false);
 
   if (!isValid) {
     return badRequest('Invalid or expired verification code. Please request a new code.');

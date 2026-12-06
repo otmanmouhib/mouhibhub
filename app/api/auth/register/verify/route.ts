@@ -1,7 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '../../../../../lib/mongodb';
-import { hashToken } from '../../../../../lib/email';
 import { verifyToken, revokeUserTokens } from '../../../../../lib/tokens';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -37,8 +36,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Verify the code (this will consume/delete the token)
-  const tokenHash = await hashToken(code);
-  const isValid = await verifyToken(tokenHash, 'registration', null, email);
+  const isValid = await verifyToken(code, 'registration', null, email);
 
   if (!isValid) {
     return badRequest('Invalid or expired verification code. Please request a new code.');

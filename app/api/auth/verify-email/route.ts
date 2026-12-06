@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Verify and consume the token
-  const isValid = await verifyToken(tokenHash, 'email-verification', record.userId, record.email);
+  const isValid = await verifyToken(token, 'email-verification', record.userId, record.email);
   if (!isValid) {
     return new NextResponse(JSON.stringify({ message: 'Invalid or expired verification link.' }), {
       status: 400,

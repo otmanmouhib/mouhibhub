@@ -1,6 +1,5 @@
 import { getDb } from './mongodb';
-import { hashToken, verifyHashedToken } from './email';
-import crypto from 'crypto';
+import { verifyHashedToken } from './email';
 
 export type TokenType = 'email-verification' | 'password-reset' | 'registration';
 
@@ -49,7 +48,7 @@ export async function storeToken(
 }
 
 export async function verifyToken(
-  hash: string,
+  token: string,
   type: TokenType,
   userId: string | null,
   email: string,
@@ -77,14 +76,14 @@ export async function verifyToken(
   if (potentialRecords.length === 0) {
     // Perform a constant-time operation to maintain consistent timing
     // This prevents timing attacks where an attacker learns about record existence
-    await verifyHashedToken(hash, 'invalid-placeholder-hash-to-waste-time');
+    await verifyHashedToken(token, '0'.repeat(64));
     return false;
   }
 
   // Use constant-time comparison to verify hash against stored hashes
   let validRecord = null;
   for (const record of potentialRecords) {
-    const isValid = await verifyHashedToken(hash, record.hash);
+    const isValid = await verifyHashedToken(token, record.hash);
     if (isValid) {
       validRecord = record;
       break;
