@@ -53,18 +53,15 @@ export async function getClient(dbName = 'mouhibhub') {
 
   if (!clientPromise) {
     const mongoOptions = {
-      retryWrites: false,
-      maxPoolSize: 5,
-      minPoolSize: 1,
-      maxIdleTimeMS: 30000,
-      serverSelectionTimeoutMS: 20000,
-      socketTimeoutMS: 60000,
-      connectTimeoutMS: 20000,
-      tls: false,
-      tlsAllowInvalidCertificates: true,
-      tlsInsecure: true,
-      rejectUnauthorized: false,
-      checkServerIdentity: () => undefined,
+      retryWrites: true,
+      maxPoolSize: 10,
+      minPoolSize: 2,
+      maxIdleTimeMS: 60000,
+      serverSelectionTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      connectTimeoutMS: 10000,
+      tls: true,
+      tlsInsecure: false,
     };
 
     clientPromise = new MongoClient(uri, mongoOptions).connect();
