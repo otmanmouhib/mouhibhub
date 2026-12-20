@@ -66,6 +66,13 @@ function buildSitePages(siteName: string, availableCollections: string[]): PageI
 
   return [
     { key: 'overview', label: 'Overview', href: `/dashboard/websites/${siteName}` },
+    ...(availableCollections.includes('siteContent')
+      ? [{
+          key: 'site-content',
+          label: 'Manage site content',
+          href: `/dashboard/websites/${siteName}/collections/siteContent`,
+        }]
+      : []),
     { key: 'manage-services', label: 'Manage services', href: `/dashboard/websites/${siteName}/manage-services` },
     { key: 'manage-products', label: 'Manage products', href: `/dashboard/websites/${siteName}/manage-products` },
     { key: 'manage-boutique', label: 'Manage boutique', href: `/dashboard/websites/${siteName}/manage-boutique` },
@@ -76,7 +83,13 @@ function buildSitePages(siteName: string, availableCollections: string[]): PageI
       href: categoryChildren[0].href,
       children: categoryChildren,
     },
-    { key: 'manage-entreprise-informations', label: 'Manage entreprise informations', href: `/dashboard/websites/${siteName}/manage-entreprise-informations` },
+    ...(siteName === 'mastertemp'
+      ? []
+      : [{
+          key: 'manage-entreprise-informations',
+          label: 'Manage entreprise informations',
+          href: `/dashboard/websites/${siteName}/manage-entreprise-informations`,
+        }]),
     { key: 'manage-contact-submissions', label: 'Manage contact submissions', href: `/dashboard/websites/${siteName}/manage-contact-submissions` },
     { key: 'manage-report-tickets', label: 'Manage report tickets', href: `/dashboard/websites/${siteName}/manage-report-tickets` },
     ...(availableCollections.includes('reports') ? [{ key: 'reports', label: 'Reports', href: `/dashboard/websites/${siteName}/reports` }] : []),

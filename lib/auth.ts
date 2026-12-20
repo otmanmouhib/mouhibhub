@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDb, getUserByEmail } from './mongodb';
-import { isSupportedSite } from './site';
+import { getSiteAccess, isSupportedSite } from './site';
 
 const SECRET = process.env.AUTH_SECRET ?? (process.env.NODE_ENV !== 'production' ? 'dev-secret-mouhibhub' : undefined);
 
@@ -173,8 +173,7 @@ export async function verifyDatabaseRequest(request: NextRequest, dbName: string
     || (
       session.user.role === 'active'
       && isSupportedSite(dbName)
-      && Array.isArray(session.user.websites)
-      && session.user.websites.includes(dbName)
+      && getSiteAccess(session.user.websites).includes(dbName)
     );
 
   if (!hasAccess) {
@@ -199,8 +198,7 @@ export function userCanAccessSite(user: unknown, site: string) {
     || (
       role === 'active'
       && isSupportedSite(site)
-      && Array.isArray(websites)
-      && websites.includes(site)
+      && getSiteAccess(websites).includes(site)
     );
 }
 

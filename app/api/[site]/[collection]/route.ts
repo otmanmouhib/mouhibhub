@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyDatabaseRequest } from '../../../../lib/auth';
 import { getSiteDb, isSupportedSite, siteDatabaseUnavailableResponse } from '../../../../lib/site';
-import { isAtlanticDunesCollection, collectionMetadata, resolveDocumentId } from '../../../../lib/db';
+import { getCollectionLabel, isAtlanticDunesCollection, isManagedCollectionName, collectionMetadata, resolveDocumentId } from '../../../../lib/db';
 
 function notFound() {
   return new NextResponse(JSON.stringify({ message: 'Collection not found' }), {
@@ -27,7 +27,8 @@ async function resolveCollectionName(db: any, collection: string) {
 
 export async function GET(request: NextRequest, context: { params: Promise<{ site: string; collection: string }> }) {
   const { site, collection } = await context.params;
-  if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
+  const isLegacyCollection = isAtlanticDunesCollection(collection);
+  if (!isSupportedSite(site) || (!isLegacyCollection && !isManagedCollectionName(collection))) {
     return notFound();
   }
 
@@ -38,6 +39,18 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
   if (unavailableResponse) return unavailableResponse;
 
   const db = await getSiteDb(site);
+  if (!isLegacyCollection && !(await db.listCollections({ name: collection }, { nameOnly: true }).hasNext())) {
+    return notFound();
+  }
+  if (!isLegacyCollection) {
+    const items = await db.collection(collection).find({}, { sort: { _id: 1 } }).limit(200).toArray();
+    return NextResponse.json({
+      collection,
+      label: getCollectionLabel(collection),
+      description: `Documents in the ${collection} collection.`,
+      items: items.map((item) => ({ ...item, _id: String(item._id) })),
+    });
+  }
   const collectionName = await resolveCollectionName(db, collection);
 
   const pole = request.nextUrl.searchParams.get('pole');
@@ -94,7 +107,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
 
 export async function POST(request: NextRequest, context: { params: Promise<{ site: string; collection: string }> }) {
   const { site, collection } = await context.params;
-  if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
+  const isLegacyCollection = isAtlanticDunesCollection(collection);
+  if (!isSupportedSite(site) || (!isLegacyCollection && !isManagedCollectionName(collection))) {
     return notFound();
   }
 
@@ -105,8 +119,28 @@ export async function POST(request: NextRequest, context: { params: Promise<{ si
   if (unavailableResponse) return unavailableResponse;
 
   const body = await request.json().catch(() => null);
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return badRequest('Request body must be a JSON object.');
+  }
+
+  if (!isLegacyCollection) {
+    const db = await getSiteDb(site);
+    if (!(await db.listCollections({ name: collection }, { nameOnly: true }).hasNext())) {
+      return notFound();
+    }
+    const document = { ...body } as Record<string, unknown>;
+    if (document._id !== undefined && (typeof document._id !== 'string' || !document._id.trim())) {
+      return badRequest('The document identifier must be a non-empty string.');
+    }
+    try {
+      const result = await db.collection(collection).insertOne(document);
+      return NextResponse.json({ ok: true, document: { ...document, _id: String(document._id ?? result.insertedId) } }, { status: 201 });
+    } catch (error) {
+      return new NextResponse(JSON.stringify({ message: (error as Error).message || 'Unable to create document' }), {
+        status: 409,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
   }
 
   const id = resolveDocumentId(collection, body);
@@ -142,7 +176,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ si
 
 export async function DELETE(request: NextRequest, context: { params: Promise<{ site: string; collection: string }> }) {
   const { site, collection } = await context.params;
-  if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
+  if (!isSupportedSite(site) || (!isAtlanticDunesCollection(collection) && !isManagedCollectionName(collection))) {
     return notFound();
   }
 
@@ -151,6 +185,10 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   const unavailableResponse = siteDatabaseUnavailableResponse(site);
   if (unavailableResponse) return unavailableResponse;
+
+  if (!isAtlanticDunesCollection(collection)) {
+    return NextResponse.json({ message: 'Bulk deletion is not supported for this collection.' }, { status: 405 });
+  }
 
   const db = await getSiteDb(site);
   const collectionName = await resolveCollectionName(db, collection);

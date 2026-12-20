@@ -17,6 +17,7 @@ type User = {
 const WEBSITE_OPTIONS = [
   { value: 'atlanticdunes', label: 'Atlantic Dunes' },
   { value: 'adrobiofarm', label: 'Adro Bio Farm' },
+  { value: 'mastertemp', label: 'Master Template' },
 ];
 
 export default function UsersPage() {

@@ -5,13 +5,21 @@ declare global {
   var mongoClientPromises: Map<string, Promise<MongoClient>> | undefined;
 }
 
-export const supportedDatabases = ['mouhibhub', 'atlanticdunes', 'adrobiofarm'] as const;
+export const supportedDatabases = ['mouhibhub', 'atlanticdunes', 'adrobiofarm', 'mastertemp'] as const;
 export type SupportedDatabase = (typeof supportedDatabases)[number];
 
 const connectionEnvNames: Record<SupportedDatabase, string> = {
   mouhibhub: 'MOUHIBHUB_MONGODB_URI',
   atlanticdunes: 'ATLANTICDUNES_MONGODB_URI',
   adrobiofarm: 'ADROBIOFARM_MONGODB_URI',
+  mastertemp: 'MASTERTEMP_MONGODB_URI',
+};
+
+const physicalDatabaseNames: Record<SupportedDatabase, string> = {
+  mouhibhub: 'mouhibhub',
+  atlanticdunes: 'atlanticdunes',
+  adrobiofarm: 'adrobiofarm',
+  mastertemp: 'master_website_template',
 };
 
 const clientPromises =
@@ -72,8 +80,11 @@ export async function getClient(dbName = 'mouhibhub') {
 }
 
 export async function getDb(dbName: string) {
+  if (!isSupportedDatabase(dbName)) {
+    throw new Error(`Unsupported database: ${dbName}`);
+  }
   const client = await getClient(dbName);
-  return client.db(dbName);
+  return client.db(physicalDatabaseNames[dbName]);
 }
 
 export async function getUserByEmail(email: string) {
@@ -107,6 +118,15 @@ export async function getAvailableCollections(dbName: string, collections: strin
   );
 
   return available;
+}
+
+export async function getCollectionNames(dbName: string) {
+  const db = await getDb(dbName);
+  const collections = await db.listCollections({}, { nameOnly: true }).toArray();
+  return collections
+    .map(({ name }) => name)
+    .filter((name) => !name.startsWith('system.') && !name.endsWith('.files') && !name.endsWith('.chunks'))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export async function getCollectionCount(dbName: string, collectionName: string) {

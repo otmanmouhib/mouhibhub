@@ -19,7 +19,7 @@ MouhibHub CMS is a multi-website administration platform built with Next.js, Mon
 
 At this stage (v0.1.0-alpha), the platform includes:
 - Secure authentication with admin and website-scoped user access
-- Multi-site content management for `atlanticdunes` and `adrobiofarm`
+- Multi-site content management for `atlanticdunes`, `adrobiofarm`, and the shared `mastertemp` template
 - Internal user, contact, and settings management in `mouhibhub`
 - Dynamic CRUD APIs for website collections and media
 - Registration workflow with approval gate (`pending` role)
@@ -37,6 +37,7 @@ The platform is intended to:
 ### 2.2 Supported Website Databases
 - `atlanticdunes`
 - `adrobiofarm`
+- `mastertemp` (shared website template)
 - `mouhibhub` (internal control-plane database)
 
 ### 2.3 Current Release Maturity (Alpha)
@@ -82,9 +83,10 @@ variables in the Vercel Production environment and redeploy. Keep the app
 password private and never commit it. Gmail's sending limits apply; replies
 will arrive at the sending Gmail address.
 
-Configure `ATLANTICDUNES_MONGODB_URI` and `ADROBIOFARM_MONGODB_URI` when those
-sites need to be managed. Each URI connects to exactly one cluster: MouhibHub,
-Atlantic Dunes, or Adro Bio Farm. A missing site URI marks only that site as
+Configure `ATLANTICDUNES_MONGODB_URI`, `ADROBIOFARM_MONGODB_URI`, and
+`MASTERTEMP_MONGODB_URI` when those sites need to be managed. Each URI connects
+to exactly one cluster: MouhibHub, Atlantic Dunes, Adro Bio Farm, or the shared
+website template. A missing site URI marks only that site as
 unconfigured; other configured sites remain available, and the dashboard shows
 which variable is needed. The site-specific content APIs return `503 Service
 Unavailable` for an unconfigured site. Use separate MongoDB users with access
@@ -249,7 +251,7 @@ The platform uses three logical databases:
 - `updatedAt`
 - `createdBy` / `updatedBy` where applicable
 
-## 7.3 Website databases (`atlanticdunes`, `adrobiofarm`)
+## 7.3 Website databases (`atlanticdunes`, `adrobiofarm`, `mastertemp`)
 ### Common collection families (availability may vary)
 - `contacts`
 - `reports`
@@ -264,6 +266,13 @@ The platform uses three logical databases:
 - `newsCategories`
 - `entrepriseInfo`
 - `images` + GridFS structures (`images.files`, `images.chunks`)
+
+The `mastertemp` connection uses the `master_website_template` database. Its
+current content model includes `products`, `productCategories`, `services`,
+`serviceCategories`, `boutique`, `boutiqueCategories`, `news`, `newsCategories`,
+and `siteContent`. The dashboard discovers collection names and counts from
+each connected website database and provides JSON-based record management for
+content collections that do not use a dedicated workflow.
 
 ### Website contact submissions
 The website-specific "manage-contact-submissions" workflows now support full CRUD against each website database.
@@ -385,7 +394,7 @@ Minimum gate for release candidate:
 - Settings toggle for registration
 
 ## 11.3 Recommended backup strategy
-- Daily dump of `mouhibhub`, `atlanticdunes`, `adrobiofarm`
+- Daily dump of `mouhibhub`, `atlanticdunes`, `adrobiofarm`, and `mastertemp`
 - Point-in-time backup policy based on MongoDB deployment capabilities
 - Restore rehearsal in staging
 

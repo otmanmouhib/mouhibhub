@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ObjectId } from 'mongodb';
 import { verifyDatabaseRequest } from '../../../../../lib/auth';
 import { getSiteDb, isSupportedSite, siteDatabaseUnavailableResponse } from '../../../../../lib/site';
-import { isAtlanticDunesCollection, resolveDocumentId } from '../../../../../lib/db';
+import { isAtlanticDunesCollection, isManagedCollectionName, resolveDocumentId } from '../../../../../lib/db';
 
 function notFound(message = 'Not found') {
   return new NextResponse(JSON.stringify({ message }), {
@@ -28,7 +28,8 @@ function buildDocumentQuery(id: string) {
 
 export async function GET(request: NextRequest, context: { params: Promise<{ site: string; collection: string; id: string }> }) {
   const { site, collection, id } = await context.params;
-  if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
+  const isLegacyCollection = isAtlanticDunesCollection(collection);
+  if (!isSupportedSite(site) || (!isLegacyCollection && !isManagedCollectionName(collection))) {
     return notFound();
   }
 
@@ -39,6 +40,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
   if (unavailableResponse) return unavailableResponse;
 
   const db = await getSiteDb(site);
+  if (!isLegacyCollection && !(await db.listCollections({ name: collection }, { nameOnly: true }).hasNext())) {
+    return notFound('Collection not found');
+  }
   const document = await db.collection(collection).findOne(buildDocumentQuery(id));
 
   if (!document) {
@@ -50,7 +54,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
 
 export async function PUT(request: NextRequest, context: { params: Promise<{ site: string; collection: string; id: string }> }) {
   const { site, collection, id } = await context.params;
-  if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
+  const isLegacyCollection = isAtlanticDunesCollection(collection);
+  if (!isSupportedSite(site) || (!isLegacyCollection && !isManagedCollectionName(collection))) {
     return notFound();
   }
 
@@ -61,7 +66,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ sit
   if (unavailableResponse) return unavailableResponse;
 
   const body = await request.json().catch(() => null);
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return badRequest('Request body must be a JSON object.');
   }
 
@@ -70,6 +75,15 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ sit
   const existing = await db.collection(collection).findOne(query);
   if (!existing) {
     return notFound('Document not found');
+  }
+
+  if (!isLegacyCollection) {
+    const updatedDocument = { ...body, _id: existing._id };
+    const result = await db.collection(collection).replaceOne(query, updatedDocument, { upsert: false });
+    if (result.matchedCount === 0) {
+      return notFound('Document not found');
+    }
+    return NextResponse.json({ ok: true, document: { ...updatedDocument, _id: String(existing._id) } });
   }
 
   const payload = {
@@ -92,7 +106,8 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ sit
 
 export async function DELETE(request: NextRequest, context: { params: Promise<{ site: string; collection: string; id: string }> }) {
   const { site, collection, id } = await context.params;
-  if (!isSupportedSite(site) || !isAtlanticDunesCollection(collection)) {
+  const isLegacyCollection = isAtlanticDunesCollection(collection);
+  if (!isSupportedSite(site) || (!isLegacyCollection && !isManagedCollectionName(collection))) {
     return notFound();
   }
 
@@ -104,6 +119,17 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   const db = await getSiteDb(site);
   const query = { _id: id as any };
+  if (!isLegacyCollection) {
+    if (!(await db.listCollections({ name: collection }, { nameOnly: true }).hasNext())) {
+      return notFound('Collection not found');
+    }
+    const result = await db.collection(collection).deleteOne(buildDocumentQuery(id));
+    if (result.deletedCount === 0) {
+      return notFound('Document not found');
+    }
+    return NextResponse.json({ ok: true });
+  }
+
   if (ObjectId.isValid(id)) {
     const objectId = new ObjectId(id);
     const result = await db.collection(collection).deleteOne({ $or: [query, { _id: objectId }] });

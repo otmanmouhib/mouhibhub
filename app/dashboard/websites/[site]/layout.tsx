@@ -39,6 +39,8 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       'manage-boutique-categories': 'Categories Boutique',
       'manage-poles-domains': 'Poles & Domains',
       'manage-report-tickets': 'Report Tickets',
+      collections: 'Collections',
+      siteContent: 'Site content',
       reports: 'Reports',
       users: 'Users',
       contacts: 'Contacts',

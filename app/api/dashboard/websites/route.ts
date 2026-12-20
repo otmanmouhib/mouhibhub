@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { userCanAccessSite, verifyUserRequest } from '../../../../lib/auth';
 import {
   getCollectionCount,
-  getAvailableCollections,
+  getCollectionNames,
   getDatabaseEnvName,
   isDatabaseConfigured,
 } from '../../../../lib/mongodb';
@@ -18,6 +18,12 @@ const websites = [
     db: 'adrobiofarm',
     label: 'Adro Bio Farm',
     url: 'adrobiofarm.com',
+    status: 'Live',
+  },
+  {
+    db: 'mastertemp',
+    label: 'Master Template',
+    url: 'Template database',
     status: 'Live',
   },
 ];
@@ -48,20 +54,7 @@ export async function GET(request: NextRequest) {
         };
       }
 
-      const availableCollections = await getAvailableCollections(site.db, [
-        'contacts',
-        'reports',
-        'users',
-        'poles',
-        'domains',
-        'products',
-        'services',
-        'boutique',
-        'boutiqueProducts',
-        'boutiqueCategories',
-        'news',
-        'newsCategories',
-      ]);
+      const availableCollections = await getCollectionNames(site.db);
       const contactCount = availableCollections.includes('contacts')
         ? await getCollectionCount(site.db, 'contacts')
         : 0;

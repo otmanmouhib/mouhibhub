@@ -129,7 +129,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           />
         )}
 
-        <div className="flex-1 lg:ml-72">
+        <div className="min-w-0 flex-1 lg:ml-72">
           <div className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 shadow-sm lg:hidden">
             <button
               type="button"
@@ -146,7 +146,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <span className="text-sm font-semibold text-slate-900">MBHUB CMS</span>
           </div>
 
-          <main className="p-6">{children}</main>
+          <main className="min-w-0 p-3 sm:p-4 lg:p-6">{children}</main>
         </div>
       </div>
     </div>

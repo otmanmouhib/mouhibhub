@@ -10,17 +10,8 @@ type SiteInfo = {
   label: string;
   url: string;
   status: string;
-  contacts: number;
-  reports: number;
-  services: number;
-  products: number;
-  boutique: number;
-  poles: number;
-  domains: number;
-  news: number;
-  newsCategories: number;
-  images: number;
   availableCollections: string[];
+  collections: Array<{ name: string; label: string; count: number; managed: boolean }>;
   lastSeen: string;
 };
 
@@ -51,6 +42,23 @@ export default function SiteOverviewPage() {
     loadSiteInfo();
   }, [siteName, router]);
 
+  const collectionCount = (name: string) => site?.collections.find((collection) => collection.name === name)?.count ?? 0;
+  const categoryCount = ['productCategories', 'serviceCategories', 'boutiqueCategories', 'newsCategories']
+    .reduce((total, name) => total + collectionCount(name), 0);
+  const contentRecordCount = site?.collections
+    .filter((collection) => collection.managed)
+    .reduce((total, collection) => total + collection.count, 0) ?? 0;
+  const summaryStats = [
+    { label: 'Content records', value: contentRecordCount, detail: 'Across managed collections' },
+    { label: 'Content collections', value: site?.collections.filter((collection) => collection.managed).length ?? 0, detail: 'Discovered in this database' },
+    { label: 'Site content sections', value: collectionCount('siteContent'), detail: 'Reusable page content' },
+    { label: 'Products', value: collectionCount('products'), detail: `${collectionCount('productCategories')} product categories` },
+    { label: 'Services', value: collectionCount('services'), detail: `${collectionCount('serviceCategories')} service categories` },
+    { label: 'Boutique items', value: collectionCount('boutique'), detail: `${collectionCount('boutiqueCategories')} boutique categories` },
+    { label: 'News articles', value: collectionCount('news'), detail: `${collectionCount('newsCategories')} news categories` },
+    { label: 'Total categories', value: categoryCount, detail: 'Across all content families' },
+  ];
+
   return (
     <div className="space-y-6">
       {error ? (
@@ -80,106 +88,51 @@ export default function SiteOverviewPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-brand-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Database</p>
-                <p className="mt-3 text-2xl font-semibold text-brand-900">{site?.db ?? siteName}</p>
-                <p className="mt-2 text-xs text-brand-600">Connected instance</p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {summaryStats.map((stat) => (
+              <div key={stat.label} className="rounded-xl border border-brand-200 bg-white p-6 shadow-sm">
+                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">{stat.label}</p>
+                <p className="mt-3 text-4xl font-semibold text-brand-900">{stat.value}</p>
+                <p className="mt-2 text-xs text-brand-600">{stat.detail}</p>
               </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-blue-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Services</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.services ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Total items</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-purple-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Products</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.products ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Total items</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-amber-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Boutique</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.boutique ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Total items</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-emerald-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Poles</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.poles ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Business poles</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-cyan-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Domains</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.domains ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Category groups</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-rose-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">News</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.news ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Articles published</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-indigo-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Categories</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.newsCategories ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">News categories</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-lime-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Contacts</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.contacts ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Total records</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-pink-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Images</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.images ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Asset files</p>
-              </div>
-            </div>
-
-            <div className="group relative overflow-hidden rounded-xl border border-brand-200 bg-white p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-              <div className="absolute right-0 top-0 h-24 w-24 translate-x-8 -translate-y-8 rounded-full bg-orange-500/5"></div>
-              <div className="relative">
-                <p className="text-xs font-medium uppercase tracking-wider text-brand-700">Reports</p>
-                <p className="mt-3 text-4xl font-semibold text-brand-900">{site?.reports ?? 0}</p>
-                <p className="mt-2 text-xs text-brand-600">Total entries</p>
-              </div>
-            </div>
+            ))}
           </div>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-4">
+                <h2 className="text-lg font-semibold text-slate-900">Database collections</h2>
+                <p className="mt-1 text-sm text-slate-500">Collections are discovered from this website's database.</p>
+              </div>
+              {site?.collections?.length ? (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {site.collections.map((collection) => (
+                    <div key={collection.name} className="rounded-lg border border-slate-200 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h3 className="font-medium text-slate-900">{collection.label}</h3>
+                          <p className="mt-1 text-xs text-slate-500">{collection.name}</p>
+                        </div>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                          {collection.count} records
+                        </span>
+                      </div>
+                      {collection.managed ? (
+                        <Link
+                          href={`/dashboard/websites/${encodeURIComponent(String(siteName))}/collections/${encodeURIComponent(collection.name)}`}
+                          className="mt-3 inline-flex text-sm font-medium text-brand-600 hover:text-brand-700"
+                        >
+                          Manage records
+                        </Link>
+                      ) : (
+                        <p className="mt-3 text-xs text-slate-500">Managed through dedicated dashboard tools.</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">No collections found in this database.</p>
+              )}
+          </section>
         </div>
       )}
     </div>

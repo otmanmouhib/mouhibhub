@@ -122,7 +122,7 @@ export default function SiteManagementPage() {
   const pageKey = Array.isArray(rawPage) ? rawPage.join('/') : rawPage ?? '';
   const normalizedPageKey = String(pageKey).trim().toLowerCase();
   const siteName = Array.isArray(params?.site) ? params.site[0] : params?.site ?? '';
-  const supportedSites = useMemo(() => ['atlanticdunes', 'adrobiofarm'] as const, []);
+  const supportedSites = useMemo(() => ['atlanticdunes', 'adrobiofarm', 'mastertemp'] as const, []);
   const supportedSite = useMemo(() => supportedSites.includes(siteName as typeof supportedSites[number]), [siteName, supportedSites]);
   const apiPrefix = useMemo(() => (siteName ? `/api/${siteName}` : '/api/atlanticdunes'), [siteName]);
   const metadata = useMemo(() => pageMetadata[normalizedPageKey] ?? pageMetadata[pageKey], [normalizedPageKey, pageKey]);

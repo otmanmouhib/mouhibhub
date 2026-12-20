@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyDatabaseRequest } from '../../../lib/auth';
 import { getSiteDb, isSupportedSite, siteDatabaseUnavailableResponse } from '../../../lib/site';
-import { collectionMetadata } from '../../../lib/db';
+import { getCollectionLabel, isManagedCollectionName } from '../../../lib/db';
 
 function notFound() {
   return new NextResponse(JSON.stringify({ message: 'Website not found' }), {
@@ -33,14 +33,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
     filteredCollections.map(async (collection) => {
       const name = collection.name;
       const count = await db.collection(name).countDocuments();
-      const metadata = collectionMetadata[name as keyof typeof collectionMetadata];
-
       return {
         name,
-        label: metadata?.label ?? name,
-        description: metadata?.description ?? 'Available collection in the `' + site + '` database.',
+        label: getCollectionLabel(name),
+        description: `Available collection in the \`${site}\` database.`,
         count,
-        managed: Boolean(metadata),
+        managed: isManagedCollectionName(name),
       };
     }),
   );

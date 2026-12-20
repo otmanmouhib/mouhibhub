@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyDatabaseRequest } from '../../../../../lib/auth';
 import {
   getCollectionCount,
-  getAvailableCollections,
+  getCollectionNames,
 } from '../../../../../lib/mongodb';
 import { getSiteDb } from '../../../../../lib/site';
 import { databaseUnavailableResponse } from '../../../../../lib/database-response';
+import { getCollectionLabel, isManagedCollectionName } from '../../../../../lib/db';
 
 const websites = [
   {
@@ -18,6 +19,12 @@ const websites = [
     db: 'adrobiofarm',
     label: 'Adro Bio Farm',
     url: 'adrobiofarm.com',
+    status: 'Live',
+  },
+  {
+    db: 'mastertemp',
+    label: 'Master Template',
+    url: 'Template database',
     status: 'Live',
   },
 ];
@@ -39,21 +46,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const unavailableResponse = databaseUnavailableResponse(site.db);
   if (unavailableResponse) return unavailableResponse;
 
-  const availableCollections = await getAvailableCollections(site.db, [
-    'contacts',
-    'reports',
-    'users',
-    'services',
-    'products',
-    'boutique',
-    'boutiqueProducts',
-    'boutiqueCategories',
-    'poles',
-    'domains',
-    'news',
-    'newsCategories',
-    'images',
-  ]);
+  const availableCollections = await getCollectionNames(site.db);
+  const collections = await Promise.all(availableCollections.map(async (name) => ({
+    name,
+    label: getCollectionLabel(name),
+    count: await getCollectionCount(site.db, name),
+    managed: isManagedCollectionName(name),
+  })));
 
   const boutiqueCollectionName = availableCollections.includes('boutique')
     ? 'boutique'
@@ -123,6 +122,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       newsCategories: newsCategoriesCount,
       images: imagesCount,
       availableCollections: normalizedAvailableCollections,
+      collections,
       lastSeen: 'today',
     },
   });

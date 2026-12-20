@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const sources = ['atlanticdunes', 'adrobiofarm'];
+  const sources = ['atlanticdunes', 'adrobiofarm', 'mastertemp'];
   const allowedSources = sources.filter((dbName) => userCanAccessSite(session.user, dbName));
   const configuredSources = allowedSources.filter(isDatabaseConfigured);
   const unconfiguredSources = allowedSources.filter((dbName) => !isDatabaseConfigured(dbName));

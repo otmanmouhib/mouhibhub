@@ -78,6 +78,20 @@ export function isAtlanticDunesCollection(value: string): value is AtlanticDunes
   return atlanticDunesCollections.includes(value as AtlanticDunesCollectionName);
 }
 
+const protectedCollections = new Set(['contacts', 'reports', 'users', 'images']);
+
+export function isManagedCollectionName(value: string) {
+  return value.length > 0
+    && !value.startsWith('system.')
+    && !value.includes('.')
+    && !protectedCollections.has(value);
+}
+
+export function getCollectionLabel(collection: string) {
+  return collectionMetadata[collection as AtlanticDunesCollectionName]?.label
+    ?? collection.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ');
+}
+
 export function getCollectionIdField(collection: AtlanticDunesCollectionName) {
   return collectionMetadata[collection].idField;
 }
